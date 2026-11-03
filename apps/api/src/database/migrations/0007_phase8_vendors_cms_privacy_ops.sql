@@ -26,6 +26,7 @@ CREATE INDEX IF NOT EXISTS idx_vendor_user ON vendor(user_id);
 CREATE INDEX IF NOT EXISTS idx_vendor_category ON vendor(category);
 
 ALTER TABLE vendor ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS vendor_society_isolation ON vendor;
 CREATE POLICY vendor_society_isolation ON vendor
     FOR ALL
     USING (society_id = current_setting('app.current_society_id', true)::uuid);
@@ -67,6 +68,7 @@ CREATE INDEX IF NOT EXISTS idx_vendor_task_grievance ON vendor_task(grievance_id
 CREATE INDEX IF NOT EXISTS idx_vendor_task_status ON vendor_task(status);
 
 ALTER TABLE vendor_task ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS vendor_task_society_isolation ON vendor_task;
 CREATE POLICY vendor_task_society_isolation ON vendor_task
     FOR ALL
     USING (society_id = current_setting('app.current_society_id', true)::uuid);
@@ -163,6 +165,7 @@ CREATE TABLE IF NOT EXISTS conversation (
 );
 
 ALTER TABLE conversation ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS conversation_society_isolation ON conversation;
 CREATE POLICY conversation_society_isolation ON conversation
     FOR ALL
     USING (society_id = current_setting('app.current_society_id', true)::uuid);
@@ -193,6 +196,7 @@ CREATE TABLE IF NOT EXISTS support_ticket (
 );
 
 ALTER TABLE support_ticket ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS support_ticket_society_isolation ON support_ticket;
 CREATE POLICY support_ticket_society_isolation ON support_ticket
     FOR ALL
     USING (society_id = current_setting('app.current_society_id', true)::uuid);
@@ -233,6 +237,7 @@ CREATE TABLE IF NOT EXISTS privacy_request (
 );
 
 ALTER TABLE privacy_request ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS privacy_request_society_isolation ON privacy_request;
 CREATE POLICY privacy_request_society_isolation ON privacy_request
     FOR ALL
     USING (society_id = current_setting('app.current_society_id', true)::uuid);

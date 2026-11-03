@@ -125,7 +125,7 @@ CREATE INDEX IF NOT EXISTS idx_wing_daily_agg_lookup ON wing_daily_agg(society_i
 CREATE INDEX IF NOT EXISTS idx_grievance_society_created_at ON grievance(society_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_grievance_society_resolved_at ON grievance(society_id, resolved_at) WHERE resolved_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_grievance_society_status_level ON grievance(society_id, status, current_level);
-CREATE INDEX IF NOT EXISTS idx_grievance_event_type_created ON grievance_event(grievance_id, event_type, created_at);
+CREATE INDEX IF NOT EXISTS idx_grievance_event_type_created ON grievance_event(grievance_id, type, created_at);
 CREATE INDEX IF NOT EXISTS idx_rating_society_created ON rating(society_id, created_at);
 
 -- ==============================================================================

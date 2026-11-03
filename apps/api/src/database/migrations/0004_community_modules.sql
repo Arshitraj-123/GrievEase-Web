@@ -364,34 +364,34 @@ FOR ALL USING (check_tenant_access(society_id));
 -- DEFAULT SOCIETY SETTINGS FOR PHASE 5
 -- ==============================================================================
 
-INSERT INTO society_setting (society_id, setting_key, setting_value)
+INSERT INTO society_setting (society_id, key, value)
 SELECT id, 'notices_enabled', 'true' FROM society
-ON CONFLICT (society_id, setting_key) DO NOTHING;
+ON CONFLICT (society_id, key) DO NOTHING;
 
-INSERT INTO society_setting (society_id, setting_key, setting_value)
+INSERT INTO society_setting (society_id, key, value)
 SELECT id, 'polls_enabled', 'true' FROM society
-ON CONFLICT (society_id, setting_key) DO NOTHING;
+ON CONFLICT (society_id, key) DO NOTHING;
 
-INSERT INTO society_setting (society_id, setting_key, setting_value)
+INSERT INTO society_setting (society_id, key, value)
 SELECT id, 'directory_enabled', 'true' FROM society
-ON CONFLICT (society_id, setting_key) DO NOTHING;
+ON CONFLICT (society_id, key) DO NOTHING;
 
-INSERT INTO society_setting (society_id, setting_key, setting_value)
+INSERT INTO society_setting (society_id, key, value)
 SELECT id, 'emergency_contacts_enabled', 'true' FROM society
-ON CONFLICT (society_id, setting_key) DO NOTHING;
+ON CONFLICT (society_id, key) DO NOTHING;
 
-INSERT INTO society_setting (society_id, setting_key, setting_value)
+INSERT INTO society_setting (society_id, key, value)
 SELECT id, 'staff_enabled', 'true' FROM society
-ON CONFLICT (society_id, setting_key) DO NOTHING;
+ON CONFLICT (society_id, key) DO NOTHING;
 
-INSERT INTO society_setting (society_id, setting_key, setting_value)
+INSERT INTO society_setting (society_id, key, value)
 SELECT id, 'max_pinned_notices', '3' FROM society
-ON CONFLICT (society_id, setting_key) DO NOTHING;
+ON CONFLICT (society_id, key) DO NOTHING;
 
-INSERT INTO society_setting (society_id, setting_key, setting_value)
+INSERT INTO society_setting (society_id, key, value)
 SELECT id, 'staff_id_proof_mode', 'IMAGE_ONLY' FROM society
-ON CONFLICT (society_id, setting_key) DO NOTHING;
+ON CONFLICT (society_id, key) DO NOTHING;
 
-INSERT INTO society_setting (society_id, setting_key, setting_value)
+INSERT INTO society_setting (society_id, key, value)
 SELECT id, 'staff_id_retention_days', '30' FROM society
-ON CONFLICT (society_id, setting_key) DO NOTHING;
+ON CONFLICT (society_id, key) DO NOTHING;

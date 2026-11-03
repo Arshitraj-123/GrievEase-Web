@@ -53,9 +53,11 @@ BEGIN
   END IF;
 
   -- Billing Heads
-  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'billing_head' AND column_name = 'name_mr') THEN
-    INSERT INTO legacy_marathi_content (source_table, record_id, field_name, content)
-    SELECT 'billing_head', id::text, 'name_mr', name_mr FROM billing_head WHERE name_mr IS NOT NULL AND name_mr <> '';
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name IN ('billing_head', 'bill_head') AND column_name = 'name_mr') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'bill_head') THEN
+      INSERT INTO legacy_marathi_content (source_table, record_id, field_name, content)
+      SELECT 'bill_head', id::text, 'name_mr', name_mr FROM bill_head WHERE name_mr IS NOT NULL AND name_mr <> '';
+    END IF;
   END IF;
 
   -- CMS FAQs
@@ -92,16 +94,17 @@ UPDATE app_user SET language = 'hi' WHERE language = 'mr';
 DELETE FROM notice_translation WHERE lang = 'mr';
 
 -- 4. Drop Marathi Columns
-ALTER TABLE category DROP COLUMN IF EXISTS name_mr;
-ALTER TABLE notice_category DROP COLUMN IF EXISTS name_mr;
-ALTER TABLE poll_option DROP COLUMN IF EXISTS label_mr;
-ALTER TABLE amenity DROP COLUMN IF EXISTS name_mr;
-ALTER TABLE amenity DROP COLUMN IF EXISTS description_mr;
-ALTER TABLE amenity DROP COLUMN IF EXISTS rules_mr;
-ALTER TABLE billing_head DROP COLUMN IF EXISTS name_mr;
-ALTER TABLE cms_faq DROP COLUMN IF EXISTS question_mr;
-ALTER TABLE cms_faq DROP COLUMN IF EXISTS answer_mr;
-ALTER TABLE site_setting DROP COLUMN IF EXISTS value_mr;
+ALTER TABLE IF EXISTS category DROP COLUMN IF EXISTS name_mr;
+ALTER TABLE IF EXISTS notice_category DROP COLUMN IF EXISTS name_mr;
+ALTER TABLE IF EXISTS poll_option DROP COLUMN IF EXISTS label_mr;
+ALTER TABLE IF EXISTS amenity DROP COLUMN IF EXISTS name_mr;
+ALTER TABLE IF EXISTS amenity DROP COLUMN IF EXISTS description_mr;
+ALTER TABLE IF EXISTS amenity DROP COLUMN IF EXISTS rules_mr;
+ALTER TABLE IF EXISTS bill_head DROP COLUMN IF EXISTS name_mr;
+ALTER TABLE IF EXISTS billing_head DROP COLUMN IF EXISTS name_mr;
+ALTER TABLE IF EXISTS cms_faq DROP COLUMN IF EXISTS question_mr;
+ALTER TABLE IF EXISTS cms_faq DROP COLUMN IF EXISTS answer_mr;
+ALTER TABLE IF EXISTS site_setting DROP COLUMN IF EXISTS value_mr;
 
 -- 5. Add Check Constraints Restricting Language to 'en' or 'hi'
 DO $$
