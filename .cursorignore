@@ -1,0 +1,11 @@
+# Ignore sensitive environment files and secrets from AI indexing
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.dump
+*.sql.enc
+deploy/certs/
+demo/credentials.local.md
+demo/out/
