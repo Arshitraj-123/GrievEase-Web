@@ -59,9 +59,9 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: grievease_db
-          POSTGRES_USER: grievease_user
-          POSTGRES_PASSWORD: local_dev_secret_replace_in_prod
+          POSTGRES_DB: grievease_web
+          POSTGRES_USER: gw_app
+          POSTGRES_PASSWORD: ci_strong_test_password_replace
         ports:
           - 5432:5432
         options: >-
@@ -101,7 +101,9 @@ jobs:
       - name: Run Database Migrations
         run: pnpm db:migrate
         env:
-          DATABASE_URL: postgresql://grievease_user:local_dev_secret_replace_in_prod@localhost:5432/grievease_db
+          DATABASE_URL: postgresql://gw_app:ci_strong_test_password_replace@localhost:5432/grievease_web
+          MIGRATION_DATABASE_URL: postgresql://gw_app:ci_strong_test_password_replace@localhost:5432/grievease_web
+          NODE_ENV: test
 
       - name: Run Unit Tests (162+ security and regression tests)
         run: pnpm test:unit
@@ -109,7 +111,9 @@ jobs:
       - name: Run Integration Tests
         run: pnpm test:integration
         env:
-          DATABASE_URL: postgresql://grievease_user:local_dev_secret_replace_in_prod@localhost:5432/grievease_db
+          DATABASE_URL: postgresql://gw_app:ci_strong_test_password_replace@localhost:5432/grievease_web
+          MIGRATION_DATABASE_URL: postgresql://gw_app:ci_strong_test_password_replace@localhost:5432/grievease_web
+          NODE_ENV: test
           REDIS_HOST: localhost
           REDIS_PORT: 6379
 

@@ -6,15 +6,15 @@ services:
     container_name: grievease_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME:-grievease_db}
-      POSTGRES_USER: ${DB_USER:-grievease_user}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-local_dev_secret_replace_in_prod}
+      POSTGRES_DB: ${DB_NAME:-grievease_web}
+      POSTGRES_USER: ${DB_USER:-gw_app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-CHANGE_ME_APP_PASSWORD}
     ports:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-grievease_user} -d ${DB_NAME:-grievease_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-gw_app} -d ${DB_NAME:-grievease_web}"]
       interval: 5s
       timeout: 5s
       retries: 5

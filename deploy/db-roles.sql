@@ -1,78 +1,52 @@
 -- GrievEase Least-Privilege PostgreSQL Database Roles Configuration
+-- Target Database: grievease_web (Isolated from mobile database "grievease")
 
--- 1. Create Application Role (Standard REST API & Web BFF)
+-- ==============================================================================
+-- 1. Create Migration Role (gw_migrator)
+-- Owns the database and schema objects; NOSUPERUSER; runs migrations
+-- ==============================================================================
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'grievease_app') THEN
-    CREATE ROLE grievease_app WITH LOGIN PASSWORD 'change_in_production_app_pw';
+  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'gw_migrator') THEN
+    CREATE ROLE gw_migrator WITH LOGIN PASSWORD 'CHANGE_ME_MIGRATOR_PASSWORD' NOSUPERUSER;
   END IF;
 END
 $$;
 
--- Grant DML privileges on public schema
-GRANT CONNECT ON DATABASE grievease_prod TO grievease_app;
-GRANT USAGE ON SCHEMA public TO grievease_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO grievease_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO grievease_app;
+GRANT CONNECT ON DATABASE grievease_web TO gw_migrator;
+GRANT USAGE, CREATE ON SCHEMA public TO gw_migrator;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO gw_migrator;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO gw_migrator;
 
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO grievease_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO grievease_app;
-
--- 2. Create Background Worker Role (Escalations, Cleanup, Cron Jobs)
+-- ==============================================================================
+-- 2. Create Application Runtime Role (gw_app)
+-- Standard REST API & Web BFF; NOSUPERUSER; NOBYPASSRLS; never owns tables
+-- ==============================================================================
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'grievease_worker') THEN
-    CREATE ROLE grievease_worker WITH LOGIN PASSWORD 'change_in_production_worker_pw';
+  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'gw_app') THEN
+    CREATE ROLE gw_app WITH LOGIN PASSWORD 'CHANGE_ME_APP_PASSWORD' NOSUPERUSER NOBYPARSRLS;
   END IF;
 END
 $$;
 
-GRANT CONNECT ON DATABASE grievease_prod TO grievease_worker;
-GRANT USAGE ON SCHEMA public TO grievease_worker;
-GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO grievease_worker;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO grievease_worker;
+GRANT CONNECT ON DATABASE grievease_web TO gw_app;
+GRANT USAGE ON SCHEMA public TO gw_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO gw_app;
+REVOKE TRUNCATE ON ALL TABLES IN SCHEMA public FROM gw_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO gw_app;
 
--- 3. Create Backup & Disaster Recovery Role (Read-only + schema introspection for pg_dump)
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'grievease_backup') THEN
-    CREATE ROLE grievease_backup WITH LOGIN PASSWORD 'change_in_production_backup_pw';
-  END IF;
-END
-$$;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO gw_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO gw_app;
 
-GRANT CONNECT ON DATABASE grievease_prod TO grievease_backup;
-GRANT USAGE ON SCHEMA public TO grievease_backup;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO grievease_backup;
-GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO grievease_backup;
-
--- 4. Create Read-Only Audit & Reporting Role
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'grievease_ro') THEN
-    CREATE ROLE grievease_ro WITH LOGIN PASSWORD 'change_in_production_ro_pw';
-  END IF;
-END
-$$;
-
-GRANT CONNECT ON DATABASE grievease_prod TO grievease_ro;
-GRANT USAGE ON SCHEMA public TO grievease_ro;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO grievease_ro;
-GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO grievease_ro;
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO grievease_ro;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO grievease_ro;
-
--- 5. Create Migration / DDL Deployment Role (Elevated, used strictly during deploy migrations)
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'grievease_migrator') THEN
-    CREATE ROLE grievease_migrator WITH LOGIN CREATEDB PASSWORD 'change_in_production_migrator_pw';
-  END IF;
-END
-$$;
-
-GRANT ALL PRIVILEGES ON DATABASE grievease_prod TO grievease_migrator;
-GRANT ALL PRIVILEGES ON SCHEMA public TO grievease_migrator;
-GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO grievease_migrator;
-GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO grievease_migrator;
+-- Append-only tables (audit logs, ledger entries, events): SELECT and INSERT only
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_log FROM gw_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE grievance_event FROM gw_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ledger_entry FROM gw_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE notice_version FROM gw_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE staff_attendance FROM gw_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE escalation_log FROM gw_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE delivery_log FROM gw_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE patrol_log FROM gw_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE incident_log FROM gw_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE booking_event FROM gw_app;

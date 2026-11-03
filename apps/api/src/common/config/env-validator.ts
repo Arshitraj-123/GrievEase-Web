@@ -69,7 +69,15 @@ export function validateEnvironment(env: Record<string, string | undefined>): En
   const dbUrl = env.DATABASE_URL;
   if (!dbUrl) {
     errors.push('DATABASE_URL must be defined.');
-  } else if (dbUrl.includes('local_dev_secret_replace_in_prod') || dbUrl.includes('postgres:postgres@')) {
+  } else if (
+    dbUrl.includes('local_dev_secret_replace_in_prod') ||
+    dbUrl.includes('postgres:postgres@') ||
+    dbUrl.includes('CHANGE_ME') ||
+    dbUrl.includes('grievease_user') ||
+    dbUrl.includes('/grievease_db') ||
+    dbUrl.toLowerCase().endsWith('/grievease') ||
+    dbUrl.toLowerCase().includes('/grievease?')
+  ) {
     errors.push('DATABASE_URL is using default developer credentials. Rotate credentials for production.');
   }
 

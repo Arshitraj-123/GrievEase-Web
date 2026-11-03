@@ -54,7 +54,7 @@ describe('Security Item 1 & 11: Production Environment & Secrets Validation', ()
   it('should refuse startup if DATABASE_URL contains default development credentials', () => {
     const defaultDb = {
       ...validProductionEnv,
-      DATABASE_URL: 'postgresql://grievease_user:local_dev_secret_replace_in_prod@localhost:5432/grievease_db',
+      DATABASE_URL: 'postgresql://gw_app:CHANGE_ME_APP_PASSWORD@localhost:5432/grievease_web',
     };
     const res = validateEnvironment(defaultDb);
     expect(res.valid).toBe(false);
@@ -99,10 +99,10 @@ describe('Security Item 1: Sensitive Data Log Redaction', () => {
   });
 
   it('should redact database passwords from connection strings in log text', () => {
-    const logString = 'Failed to connect to postgresql://admin:super_secret_db_pass@db.internal:5432/grievease_db after 3 attempts';
+    const logString = 'Failed to connect to postgresql://gw_app:super_secret_db_pass@db.internal:5432/grievease_web after 3 attempts';
     const sanitized = redactSecrets(logString);
     expect(sanitized).not.toContain('super_secret_db_pass');
-    expect(sanitized).toContain('postgresql://admin:[REDACTED_PASSWORD]@db.internal:5432/grievease_db');
+    expect(sanitized).toContain('postgresql://gw_app:[REDACTED_PASSWORD]@db.internal:5432/grievease_web');
   });
 
   it('should redact Authorization Bearer tokens in raw header strings', () => {
