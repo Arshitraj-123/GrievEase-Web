@@ -2,23 +2,29 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema';
 import * as dotenv from 'dotenv';
+import { getDatabaseConfig } from '../common/config/database.config';
 
 dotenv.config();
 
-const connectionString =
-  process.env.DATABASE_URL ||
-  `postgresql://${process.env.DB_USER || 'grievease_user'}:${process.env.DB_PASSWORD || 'local_dev_secret_replace_in_prod'}@${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || '5432'}/${process.env.DB_NAME || 'grievease_db'}`;
+const dbConfig = getDatabaseConfig();
 
 export const pool = new Pool({
-  connectionString,
-  max: 20,
-  idleTimeoutMillis: 30000,
+  connectionString: dbConfig.appUrl,
+  max: dbConfig.pool.max,
+  idleTimeoutMillis: dbConfig.pool.idleTimeoutMillis,
+  connectionTimeoutMillis: dbConfig.pool.connectionTimeoutMillis,
+  ssl: dbConfig.ssl,
+});
+
+pool.on('error', (err) => {
+  console.error('❌ Unexpected error on idle PostgreSQL client:', err.message);
 });
 
 export const db = drizzle(pool, { schema });
 
 /**
  * Execute a unit of work within a PostgreSQL transaction scoped with tenant RLS session variables.
+ * Enforces least-privilege tenant isolation for gw_app.
  */
 export async function withTenantContext<T>(
   societyId: string | null,
@@ -38,10 +44,12 @@ export async function withTenantContext<T>(
 
     if (societyId) {
       await client.query("SELECT set_config('app.current_society', $1, true)", [societyId]);
+      await client.query("SELECT set_config('app.current_society_id', $1, true)", [societyId]);
     }
 
     if (userId) {
       await client.query("SELECT set_config('app.current_user', $1, true)", [userId]);
+      await client.query("SELECT set_config('app.current_user_id', $1, true)", [userId]);
     }
 
     const txDb = drizzle(client, { schema });
