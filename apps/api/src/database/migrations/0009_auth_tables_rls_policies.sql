@@ -40,3 +40,4 @@ CREATE POLICY totp_backup_code_policy ON totp_backup_code FOR ALL USING (check_u
 
 DROP POLICY IF EXISTS device_session_policy ON device_session;
 CREATE POLICY device_session_policy ON device_session FOR ALL USING (check_user_access(user_id));
+

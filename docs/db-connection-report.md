@@ -99,3 +99,4 @@ Running GrievEase security secret scan...
 2. **Least Privilege**: The application runs under `gw_app` with strictly DML privileges on business tables and zero DDL or truncate privileges.
 3. **Data Immutability**: All audit logs, grievance events, and ledger records are append-only; attempts by `gw_app` to perform `UPDATE` or `DELETE` fail at both the SQL permission layer and database trigger layer.
 4. **Zero Password Leakage**: Passwords exist solely in the local git-ignored `.env` file, are never tracked by version control, and are masked (`****`) across all diagnostic and application logs.
+

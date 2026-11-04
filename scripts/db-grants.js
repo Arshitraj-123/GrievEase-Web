@@ -159,3 +159,4 @@ module.exports = {
   applyGrants,
   APPEND_ONLY_TABLES,
 };
+
