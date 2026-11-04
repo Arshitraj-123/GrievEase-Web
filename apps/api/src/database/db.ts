@@ -2,9 +2,15 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema';
 import * as dotenv from 'dotenv';
+import path from 'path';
+import fs from 'fs';
 import { getDatabaseConfig } from '../common/config/database.config';
 
 dotenv.config();
+const rootEnvPath = path.resolve(__dirname, '../../../../.env');
+if (fs.existsSync(rootEnvPath)) {
+  dotenv.config({ path: rootEnvPath });
+}
 
 const dbConfig = getDatabaseConfig();
 

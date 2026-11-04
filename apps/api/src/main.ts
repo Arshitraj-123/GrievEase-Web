@@ -7,9 +7,15 @@ import cookieParser from 'cookie-parser';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import * as dotenv from 'dotenv';
+import path from 'path';
+import fs from 'fs';
 import { assertValidEnvironment } from './common/config/env-validator';
 
 dotenv.config();
+const rootEnvPath = path.resolve(__dirname, '../../../.env');
+if (fs.existsSync(rootEnvPath)) {
+  dotenv.config({ path: rootEnvPath });
+}
 assertValidEnvironment();
 
 async function bootstrap() {
