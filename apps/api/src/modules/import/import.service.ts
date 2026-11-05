@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Inject,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
@@ -10,10 +11,13 @@ import * as QRCode from 'qrcode';
 import crypto from 'crypto';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   generateActivationCode,
+  generateSecureStartingPassword,
   sha256Hex,
 } from '../../common/utils/security-crypto';
+import { hashPassword } from '../../common/utils/password-policy';
 import { RoleEnum } from '@grievease/contracts';
 
 export interface ImportPreviewRow {
@@ -35,7 +39,10 @@ export interface ImportPreviewResult {
 
 @Injectable()
 export class ImportService {
-  constructor(private auditService: AuditService) {}
+  constructor(
+    @Inject(AuditService) private auditService: AuditService,
+    @Inject(NotificationsService) private notificationsService: NotificationsService
+  ) {}
 
   // ==========================================
   // 1. TEMPLATE DOWNLOAD
@@ -373,58 +380,101 @@ export class ImportService {
         }
 
         const memberId = raw.member_id || `GV-${wingName}${flatNumber}-${Date.now().toString().slice(-4)}`;
-        const username = `${raw.full_name.toLowerCase().replace(/[^a-z0-9]/g, '')}.${Date.now().toString().slice(-4)}`;
+        const issuanceMode = process.env.ACCOUNT_ISSUANCE_MODE || 'TEMP_PASSWORD';
+        // Username defaults to the member ID in TEMP_PASSWORD mode per client requirements
+        const username = issuanceMode === 'TEMP_PASSWORD'
+          ? (raw.member_id || memberId)
+          : `${raw.full_name.toLowerCase().replace(/[^a-z0-9]/g, '')}.${Date.now().toString().slice(-4)}`;
 
-        // 2. Insert User in INVITED status
-        const userRes = await client.query(`
-          INSERT INTO app_user (
-            society_id, flat_id, member_id, username, full_name, mobile, email,
-            role, status, must_change_password
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'INVITED', true)
-          RETURNING id;
-        `, [
-          societyId,
-          flatId,
-          memberId,
-          username,
-          raw.full_name,
-          raw.mobile,
-          raw.email || null,
-          role,
-        ]);
-        const createdUserId = userRes.rows[0].id;
+        let createdUserId: string;
 
-        // 3. Generate 10-char activation code
-        const code = generateActivationCode();
-        const codeHash = sha256Hex(code);
-        const verifyDetail = (raw.verify_detail || flatNumber).trim().toLowerCase();
-        const verifyHash = sha256Hex(verifyDetail);
+        if (issuanceMode === 'TEMP_PASSWORD') {
+          // Generate temporary starting password (14 characters)
+          const startingPassword = generateSecureStartingPassword(14);
+          const passHash = await hashPassword(startingPassword);
 
-        await client.query(`
-          INSERT INTO activation_code (
-            user_id, code_hash, verify_detail_hash, expires_at, issued_by
-          ) VALUES ($1, $2, $3, $4, $5);
-        `, [createdUserId, codeHash, verifyHash, sevenDays, adminId]);
+          const userRes = await client.query(`
+            INSERT INTO app_user (
+              society_id, flat_id, member_id, username, full_name, mobile, email,
+              role, status, password_hash, must_change_password
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ACTIVE', $9, true)
+            RETURNING id;
+          `, [
+            societyId,
+            flatId,
+            memberId,
+            username,
+            raw.full_name,
+            raw.mobile,
+            raw.email || null,
+            role,
+            passHash,
+          ]);
+          createdUserId = userRes.rows[0].id;
 
-        // Link user to import_row
-        await client.query(`UPDATE import_row SET created_user_id = $1 WHERE id = $2;`, [createdUserId, row.id]);
+          // Link user to import_row
+          await client.query(`UPDATE import_row SET created_user_id = $1 WHERE id = $2;`, [createdUserId, row.id]);
 
-        // Build Slip object with QR code
-        const activationUrl = `${baseUrl}/activate?user=${encodeURIComponent(username)}`;
-        const qrCodeDataUrl = await QRCode.toDataURL(activationUrl);
+          committedSlips.push({
+            memberId,
+            username,
+            fullName: raw.full_name,
+            role,
+            wing: wingName,
+            flat: flatNumber,
+            startingPassword, // Shown ONLY ONCE in response
+            status: 'CONFIDENTIAL',
+            loginUrl: `${baseUrl}/login`,
+          });
+        } else {
+          // ACTIVATION_CODE mode (legacy fallback)
+          const userRes = await client.query(`
+            INSERT INTO app_user (
+              society_id, flat_id, member_id, username, full_name, mobile, email,
+              role, status, must_change_password
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'INVITED', true)
+            RETURNING id;
+          `, [
+            societyId,
+            flatId,
+            memberId,
+            username,
+            raw.full_name,
+            raw.mobile,
+            raw.email || null,
+            role,
+          ]);
+          createdUserId = userRes.rows[0].id;
 
-        committedSlips.push({
-          memberId,
-          username,
-          fullName: raw.full_name,
-          role,
-          wing: wingName,
-          flat: flatNumber,
-          code, // Shown ONLY ONCE in this response
-          expiresAt: sevenDays.toISOString(),
-          activationUrl,
-          qrCode: qrCodeDataUrl,
-        });
+          const code = generateActivationCode();
+          const codeHash = sha256Hex(code);
+          const verifyDetail = (raw.verify_detail || flatNumber).trim().toLowerCase();
+          const verifyHash = sha256Hex(verifyDetail);
+
+          await client.query(`
+            INSERT INTO activation_code (
+              user_id, code_hash, verify_detail_hash, expires_at, issued_by
+            ) VALUES ($1, $2, $3, $4, $5);
+          `, [createdUserId, codeHash, verifyHash, sevenDays, adminId]);
+
+          await client.query(`UPDATE import_row SET created_user_id = $1 WHERE id = $2;`, [createdUserId, row.id]);
+
+          const activationUrl = `${baseUrl}/activate?user=${encodeURIComponent(username)}`;
+          const qrCodeDataUrl = await QRCode.toDataURL(activationUrl);
+
+          committedSlips.push({
+            memberId,
+            username,
+            fullName: raw.full_name,
+            role,
+            wing: wingName,
+            flat: flatNumber,
+            code,
+            expiresAt: sevenDays.toISOString(),
+            activationUrl,
+            qrCode: qrCodeDataUrl,
+          });
+        }
       }
 
       // Mark batch COMMITTED
@@ -442,6 +492,22 @@ export class ImportService {
         entityType: 'import_batch',
         entityId: batchId,
         after: { committedCount: committedSlips.length },
+      });
+
+      // In-app alert to Chairman and Governing Body on imports
+      await this.notificationsService.send({
+        societyId,
+        targetRole: 'CHAIRMAN',
+        title: '📥 BULK USER IMPORT COMMITTED',
+        message: `Super Admin committed import batch with ${committedSlips.length} accounts.`,
+        type: 'INFO',
+      });
+      await this.notificationsService.send({
+        societyId,
+        targetRole: 'GOVERNING_BODY',
+        title: '📥 BULK USER IMPORT COMMITTED',
+        message: `Super Admin committed import batch with ${committedSlips.length} accounts.`,
+        type: 'INFO',
       });
 
       await client.query('COMMIT');
@@ -485,9 +551,9 @@ export class ImportService {
         throw new BadRequestException('Batch is older than 7 days and can no longer be rolled back.');
       }
 
-      // Find created users that have NOT yet activated (status = 'INVITED')
+      // Find created users that have NOT yet activated or changed their initial password
       const createdUsersRes = await client.query(`
-        SELECT r.created_user_id, u.status
+        SELECT r.created_user_id, u.status, u.must_change_password
         FROM import_row r
         JOIN app_user u ON r.created_user_id = u.id
         WHERE r.batch_id = $1 AND r.created_user_id IS NOT NULL;
@@ -495,7 +561,7 @@ export class ImportService {
 
       let removedCount = 0;
       for (const row of createdUsersRes.rows) {
-        if (row.status === 'INVITED') {
+        if (row.status === 'INVITED' || row.must_change_password) {
           await client.query(`DELETE FROM app_user WHERE id = $1;`, [row.created_user_id]);
           removedCount++;
         }
@@ -512,14 +578,14 @@ export class ImportService {
         action: 'IMPORT_ROLLED_BACK',
         entityType: 'import_batch',
         entityId: batchId,
-        after: { removedInvitedUsers: removedCount },
+        after: { removedUsers: removedCount },
       });
 
       await client.query('COMMIT');
 
       return {
         success: true,
-        message: `Batch rolled back. ${removedCount} unactivated users removed.`,
+        message: `Batch rolled back. ${removedCount} unactivated/unaltered users removed.`,
       };
     } catch (err) {
       await client.query('ROLLBACK');
@@ -542,17 +608,35 @@ export class ImportService {
       return val;
     };
 
-    const headers = ['Member ID', 'Full Name', 'Role', 'Wing', 'Flat', 'Activation Code', 'Expires At', 'Activation URL'];
-    const dataRows = slips.map((s) => [
-      sanitize(s.memberId),
-      sanitize(s.fullName),
-      sanitize(s.role),
-      sanitize(s.wing),
-      sanitize(s.flat),
-      sanitize(s.code),
-      sanitize(s.expiresAt),
-      sanitize(s.activationUrl),
-    ]);
+    const isTempPasswordMode = slips.length > 0 && slips[0].startingPassword !== undefined;
+    const headers = isTempPasswordMode
+      ? ['Member ID', 'Username', 'Full Name', 'Role', 'Wing', 'Flat', 'Temporary Starting Password (CONFIDENTIAL)', 'Status']
+      : ['Member ID', 'Username', 'Full Name', 'Role', 'Wing', 'Flat', 'Activation Code', 'Expires At', 'Activation URL'];
+
+    const dataRows = slips.map((s) =>
+      isTempPasswordMode
+        ? [
+            sanitize(s.memberId),
+            sanitize(s.username),
+            sanitize(s.fullName),
+            sanitize(s.role),
+            sanitize(s.wing),
+            sanitize(s.flat),
+            sanitize(s.startingPassword),
+            sanitize(s.status || 'CONFIDENTIAL'),
+          ]
+        : [
+            sanitize(s.memberId),
+            sanitize(s.username),
+            sanitize(s.fullName),
+            sanitize(s.role),
+            sanitize(s.wing),
+            sanitize(s.flat),
+            sanitize(s.code),
+            sanitize(s.expiresAt),
+            sanitize(s.activationUrl),
+          ]
+    );
 
     return csvStringify.stringify([headers, ...dataRows]);
   }

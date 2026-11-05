@@ -6,7 +6,7 @@ export async function runSceneA01(ctx: SceneContext) {
   const p = new AdminPage(ctx.page, ctx.lang);
   const cap = ctx.captions['A01']?.steps || {};
 
-  await p.showTitleCard('A01', 'First-Run Super Admin Setup', 'Super Admin', 'Bootstrap master administrator account & enroll TOTP');
+  await p.showTitleCard('A01', 'First-Run Super Admin Setup', 'Super Admin', 'Bootstrap master administrator account & set secure password');
 
   // Step 1: Navigating to setup (simulated demo flow without displaying secret token on screen)
   await ctx.page.goto('/setup');
@@ -15,7 +15,7 @@ export async function runSceneA01(ctx: SceneContext) {
   // Step 2: Super Admin credentials
   await p.recordStep('A01', 2, 4, cap['2'], 'form');
 
-  // Step 3: Enrolling TOTP
+  // Step 3: Enforcing 14+ character admin password policy
   await p.recordStep('A01', 3, 4, cap['3']);
 
   // Step 4: Setup sealed with 404

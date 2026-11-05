@@ -228,7 +228,7 @@ export default function UserDetailPage() {
         <Card>
           <CardHeader>
             <CardTitle>Security Status</CardTitle>
-            <CardDescription>Auth policy & 2FA state</CardDescription>
+            <CardDescription>Auth policy & security state</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
             <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-lg">
@@ -239,11 +239,11 @@ export default function UserDetailPage() {
             </div>
 
             <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-lg">
-              <span className="text-xs text-slate-400 block uppercase font-bold">2FA (TOTP) Requirement</span>
+              <span className="text-xs text-slate-400 block uppercase font-bold">Authentication Policy</span>
               <span className="font-medium text-slate-700 dark:text-slate-300">
                 {['SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN', 'GOVERNING_BODY'].includes(user.role)
-                  ? 'Mandatory (Offline Authenticator)'
-                  : 'Optional (Recovery Codes active)'}
+                  ? 'Administrative (14+ chars / Passphrase, 30m timeout)'
+                  : 'Standard (10+ chars, Recovery Questions & Codes)'}
               </span>
             </div>
 

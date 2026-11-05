@@ -34,7 +34,7 @@ export default function SuperAdminTransferPage() {
     try {
       const res = await api.nominateSuperAdmin(selectedNomineeId);
       setPendingTransferId(res.transferId);
-      alert('Nomination dispatched! The nominee has been notified to configure TOTP and accept.');
+      alert('Nomination dispatched! The nominee has been notified in-app to log in with their own account and accept the nomination.');
     } catch (err: any) {
       setError(err.message || 'Failed to nominate member.');
     } finally {
@@ -65,6 +65,19 @@ export default function SuperAdminTransferPage() {
 
         {error && <Alert variant="danger">{error}</Alert>}
 
+        {/* ANTI-CREDENTIAL SHARING WARNING */}
+        <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="font-bold">CRITICAL: Credential Sharing is Strictly Forbidden</div>
+            <p className="leading-relaxed">
+              Never share usernames, passwords, or login sessions. Role transfer is performed strictly via mutual
+              authenticated handover (Nominate → Nominee Accepts on their Own Account → Outgoing Admin Confirms with Password Re-entry)
+              or via two-witness emergency break-glass CLI.
+            </p>
+          </div>
+        </div>
+
         {/* 1. NOMINATE ACTIVE MEMBER */}
         <Card>
           <CardHeader className="pb-4">
@@ -73,7 +86,7 @@ export default function SuperAdminTransferPage() {
               <CardTitle className="text-lg">Step 1: Nominate an Active Member</CardTitle>
             </div>
             <CardDescription>
-              Select any active member. The nomination expires after 72 hours and requires mutual confirmation.
+              Select an active resident or member. The nominee must sign into their own account and accept the nomination within 72 hours.
             </CardDescription>
           </CardHeader>
 
@@ -100,7 +113,7 @@ export default function SuperAdminTransferPage() {
 
               <div className="flex justify-end">
                 <Button type="submit" variant="primary" size="sm" disabled={!selectedNomineeId} isLoading={isLoading}>
-                  Dispatched Succession Nomination
+                  Dispatch Succession Nomination
                 </Button>
               </div>
             </form>
@@ -116,7 +129,7 @@ export default function SuperAdminTransferPage() {
                 <CardTitle className="text-lg">Step 2: Confirm Succession Handover</CardTitle>
               </div>
               <CardDescription>
-                Confirming will demote your account, revoke all your active sessions, delete your TOTP keys, and promote the nominee in one atomic transaction.
+                Confirming will demote your account, revoke all your active sessions, promote the nominee in one atomic transaction, and notify the Chairman and Governing Body.
               </CardDescription>
             </CardHeader>
 
@@ -136,14 +149,28 @@ export default function SuperAdminTransferPage() {
                 </select>
               </div>
 
-              <Button
-                variant="danger"
-                className="w-full"
-                onClick={() => setStepUpOpen(true)}
-                rightIcon={<ArrowRight className="w-4 h-4" />}
-              >
-                Confirm Handover with Step-Up (Password + TOTP)
-              </Button>
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={async () => {
+                    if (confirm('Cancel this pending nomination?')) {
+                      await api.cancelSuperAdminTransfer(pendingTransferId);
+                      setPendingTransferId(null);
+                    }
+                  }}
+                >
+                  Cancel Nomination
+                </Button>
+                <Button
+                  variant="danger"
+                  className="flex-1"
+                  onClick={() => setStepUpOpen(true)}
+                  rightIcon={<ArrowRight className="w-4 h-4" />}
+                >
+                  Confirm Handover (Password Re-entry)
+                </Button>
+              </div>
             </CardContent>
           </Card>
         )}
@@ -173,9 +200,9 @@ export default function SuperAdminTransferPage() {
           isOpen={stepUpOpen}
           onClose={() => setStepUpOpen(false)}
           title="Confirm Super Admin Transfer"
-          description="Enter your current password and 6-digit TOTP code to finalize the transfer of the Super Admin role."
+          description="Enter your current password to finalize the transfer of the Super Admin role."
           onSuccess={handleConfirmTransfer}
-          requireTotp={true}
+          requireTotp={false}
         />
       </div>
     </ShellLayout>

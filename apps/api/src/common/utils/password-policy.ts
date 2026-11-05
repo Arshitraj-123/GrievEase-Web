@@ -8,7 +8,8 @@ const COMMON_PASSWORDS = new Set([
   'admin123', 'admin1234', 'admin12345', 'welcome1', 'welcome123', 'welcome@123',
   'pass@123', 'pass@1234', 'secret123', 'changeme', 'iloveyou',
   'superadmin', 'administrator', 'grievease', 'greenvalley', 'resident123',
-  'society123', 'security123', 'committee1', 'secretary1', 'chairman1'
+  'society123', 'security123', 'committee1', 'secretary1', 'chairman1',
+  'superadmin123', 'adminpass123', 'master123', 'letmein123', 'password@123'
 ]);
 
 export const ARGON2_CONFIG = {
@@ -116,12 +117,22 @@ export function validatePasswordStrength(
   password: string,
   options: PasswordValidationOptions = {}
 ): { valid: boolean; reason?: string } {
-  const minLength = options.isAdmin ? 12 : 10;
+  if (!password) {
+    return { valid: false, reason: 'Password is required.' };
+  }
 
-  if (!password || password.length < minLength) {
+  // Check if passphrase (4 or more words separated by spaces or hyphens, total min 18 chars)
+  const words = password.trim().split(/[\s-]+/);
+  const isPassphrase = words.length >= 4 && password.length >= 18;
+
+  const minLength = options.isAdmin ? 14 : 10;
+
+  if (!isPassphrase && password.length < minLength) {
     return {
       valid: false,
-      reason: `Password must be at least ${minLength} characters for this role.`,
+      reason: options.isAdmin
+        ? `Administrative accounts require a minimum of 14 characters or an 18+ character passphrase (4+ words).`
+        : `Password must be at least ${minLength} characters for this role.`,
     };
   }
 

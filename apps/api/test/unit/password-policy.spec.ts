@@ -9,17 +9,20 @@ import {
 } from '../../src/common/utils/password-policy';
 
 describe('Password Policy & Argon2id Verification', () => {
-  it('should enforce min 10 characters for resident and 12 for admin', () => {
+  it('should enforce min 10 characters for resident and 14 for admin (or 18+ char passphrase)', () => {
     const residentShort = validatePasswordStrength('Short9!', { isAdmin: false });
     expect(residentShort.valid).toBe(false);
     expect(residentShort.reason).toContain('at least 10 characters');
 
-    const adminShort = validatePasswordStrength('TenChars9!', { isAdmin: true });
+    const adminShort = validatePasswordStrength('TwelveChars9!', { isAdmin: true });
     expect(adminShort.valid).toBe(false);
-    expect(adminShort.reason).toContain('at least 12 characters');
+    expect(adminShort.reason).toContain('minimum of 14 characters');
 
-    const adminValid = validatePasswordStrength('CorrectHorseBatteryStaple12!', { isAdmin: true });
-    expect(adminValid.valid).toBe(true);
+    const adminValidLength = validatePasswordStrength('FourteenChars1!', { isAdmin: true });
+    expect(adminValidLength.valid).toBe(true);
+
+    const adminPassphrase = validatePasswordStrength('correct horse battery staple', { isAdmin: true });
+    expect(adminPassphrase.valid).toBe(true);
   });
 
   it('should reject passwords from the common password blacklist', () => {

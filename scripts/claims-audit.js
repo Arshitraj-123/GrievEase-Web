@@ -51,6 +51,21 @@ const FORBIDDEN_TERMS = [
     pattern: /\btax-compliant\b/i,
     allowedPattern: /(confirm with your CA|not tax-compliant|not a tax advisor|confirm GST applicability)/i,
   },
+  {
+    term: 'two-factor authentication / 2FA',
+    pattern: /\b(two-factor|2fa|multi-factor|mfa)\b/i,
+    allowedPattern: /(no|not|never|doesn't|does not|without|zero|prohibit|eliminated|removed|disabled)\s+.*(two-factor|2fa|multi-factor|mfa)/i,
+  },
+  {
+    term: 'authenticator app / TOTP',
+    pattern: /\b(authenticator(\s+app)?|totp)\b/i,
+    allowedPattern: /(no|not|never|doesn't|does not|without|zero|prohibit|eliminated|removed|disabled)\s+.*(authenticator|totp)/i,
+  },
+  {
+    term: '2-step / two-step verification',
+    pattern: /\b(2-step|two-step)(\s+verification)?\b/i,
+    allowedPattern: /(no|not|never|doesn't|does not|without|zero|prohibit|eliminated|removed|disabled)\s+.*(2-step|two-step)/i,
+  },
 ];
 
 const SCAN_DIRS = [

@@ -16,7 +16,7 @@
 | **FR-PUB-02** | P1 | Public Complaint Tracking via Tracking Code | Public | P02 | `/track` | ✅ COVERED |
 | **FR-PUB-03** | P2 | Transparency Dashboard without PII Exposure | Public | P03 | `/transparency` | ✅ COVERED |
 | **FR-PUB-04** | P2 | Public Contact Inquiry with Proof-of-Work Challenge | Public | P04 | `/contact` | ✅ COVERED |
-| **FR-ADM-01** | P1 | First-Run Setup, Bootstrap Token & Mandatory TOTP | Admin | A01 | `/setup` | ✅ COVERED |
+| **FR-ADM-01** | P1 | First-Run Setup, Provisioning & Admin Password Policy | Admin | A01 | `/setup` | ✅ COVERED |
 | **FR-ADM-02** | P1 | User Management, Excel Bulk Onboarding & Credential Slips | Admin | A02 | `/admin/directory`, `/admin/credentials` | ✅ COVERED |
 | **FR-ADM-03** | P1 | 4-Level Governance Chain, SLA Matrix & Working Hours | Admin | A03 | `/admin/escalation`, `/admin/leave` | ✅ COVERED |
 | **FR-ADM-04** | P1 | Secretary Inbox, SLA Pause, Vendor Assignment & Resolution | Admin | A04 | `/admin/grievances`, `/admin/inbox` | ✅ COVERED |
@@ -50,7 +50,7 @@
 | Feature / Interface | Exclusion Reason & Architecture Justification |
 | :--- | :--- |
 | **Online Payment Gateway (Razorpay/Stripe/UPI)** | **Strict Architecture Constraint**: Zero third-party runtime dependencies. Maintenance billing is exclusively physical cash collection at the society management office, accompanied by printed digital receipts and immutable SHA-256 ledger entries. |
-| **SMS / OTP Gateway (Twilio/Msg91)** | **Architecture Constraint**: No cellular SMS reliance. Onboarding is handled via printed physical credential slips with activation codes, and two-factor authentication uses offline TOTP authenticator apps. |
+| **SMS / OTP Gateway (Twilio/Msg91)** | **Architecture Constraint**: No cellular SMS reliance. Onboarding is handled via printed physical credential slips with starting passwords, and accounts enforce strong password policies and in-app alerts without third-party services. |
 | **Cloud Email Dispatch (SendGrid/AWS SES)** | **Architecture Constraint**: Offline account recovery using 10 single-use recovery codes and security questions with a 24-hour cooling-off window. |
 | **Third-Party CDN Fonts / Scripts** | **Privacy Constraint**: 100% self-hosted fonts (Inter and Noto Sans Devanagari) to guarantee zero outbound network leaks. |
 

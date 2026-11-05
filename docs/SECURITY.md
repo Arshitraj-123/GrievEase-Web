@@ -34,22 +34,31 @@ GrievEase operates under a strict **Zero-Trust, Zero-Third-Party** architecture:
 - **Refresh Token**: Stored as a cryptographically secure random token in an `httpOnly`, `Secure`, `SameSite=Lax` cookie. Prefixed with `__Host-` when running over HTTPS.
 - **Automatic Token Rotation**: Every refresh generates a new refresh token and invalidates the previous one.
 - **Token Reuse Detection**: If a revoked or already-used refresh token is presented, the entire session family (`family_id`) is immediately terminated.
-- **Inactivity Timeout**: Sessions inactive for >15 minutes are invalidated server-side.
+- **Inactivity Timeout**: Sessions inactive for >30 minutes for administrative roles (and >60 minutes for standard members) are invalidated server-side.
 - **Concurrency Cap**: Maximum 5 concurrent sessions per user account.
 - **CSRF Defense**: Double-submit cookie token paired with `X-CSRF-Token` header.
+- **Session Controls**: Users can view timestamped device login history and trigger "Log Out All Devices" to revoke all active refresh families.
 
-### 2.4 Multi-Factor Authentication (Admin Roles)
-- Admins MUST enrol in Time-Based One-Time Password (TOTP) based on RFC 6238 via offline QR/secret generation (`otplib`).
-- 10 emergency TOTP backup codes are generated and stored Argon2id-hashed.
-- No session is issued to an administrative user without successful TOTP validation.
-- Admin accounts are strictly disallowed from using security questions or resident recovery codes.
+### 2.4 Authentication Model & Client Accepted Risk (`ADMIN_SECOND_FACTOR=NONE`)
+- Per explicit client operational specifications, second-factor verification (TOTP / authenticator apps / SMS) has been eliminated for all roles across the platform.
+- **Client Accepted Risk**: The system records the setting `ADMIN_SECOND_FACTOR=NONE` alongside the client risk acceptance statement:
+  > *"Client accepted risk: Second factor (TOTP) eliminated for all roles. Compensating controls strictly enforced: 14+ character admin password policy, 30m idle session timeout, mandatory password re-entry step-up on sensitive actions, dual-approver identity reveal, and in-app alerts on privileged actions."*
+- **Compensating Security Controls**:
+  1. **Strict Password Policy**: Administrative accounts require a minimum of 14 characters (or an 18+ character passphrase of 4+ words) tested against a bundled common-password blacklist.
+  2. **Short Inactivity Timeout**: Admin sessions expire after 30 minutes of inactivity.
+  3. **Mandatory Step-Up Password Re-Entry**: Password re-entry is required to obtain a 5-minute elevated token for sensitive actions: bulk import commits, role changes, creating admin accounts, credential resets, slip downloads, identity reveal, and admin transfer.
+  4. **Governance In-App Alerts**: In-app alerts are dispatched to Chairman and Governing Body on any new-device/IP login by the Super Admin, bulk user imports, role changes, and identity reveal requests.
+  5. **Dual-Approver Identity Reveal**: Statutory reveal of an anonymous complaint submitter requires a second distinct approver (Chairman or Governing Body member; never the initiator).
+  6. **Optional IP Allow-List**: Access to `/admin` and provisioning can be restricted to designated IP ranges via `ADMIN_IP_ALLOWLIST`.
+  7. **Per-User Login Audit**: Full visibility into active sessions and login history with one-click revocation.
 
 ### 2.5 Step-Up Authentication
-- Operations carrying elevated risk require an active 5-minute step-up claim (`POST /api/v1/auth/step-up`):
+- Operations carrying elevated risk require an active 5-minute step-up claim (`POST /api/v1/auth/step-up`) verified via current password re-entry:
   - Committing bulk spreadsheet imports
   - Role modifications and Super Admin transfer
   - Reissuing activation codes or resetting credentials
   - Generating and downloading credential slips
+  - Submitting statutory anonymous identity reveal requests
 
 ---
 
@@ -102,10 +111,10 @@ GrievEase operates under a strict **Zero-Trust, Zero-Third-Party** architecture:
   ```
 
 ### 6.2 Planned Resignation / Handover
-1. Super Admin nominates an active member on `/admin/super-admin-transfer`.
-2. Nominee accepts the nomination in their own authenticated session and configures TOTP.
-3. Current Super Admin confirms with step-up credentials (password + TOTP).
-4. An atomic database transaction swaps roles, terminates all existing sessions of the outgoing admin, and invalidates old backup codes.
+1. Super Admin nominates an active member on `/admin/super-admin-transfer` (72-hour expiry, cancellable anytime).
+2. Nominee accepts the nomination while signed in with their OWN account. Direct credential sharing is strictly prohibited and warned against.
+3. Current Super Admin confirms the transfer with mandatory password re-entry step-up.
+4. An atomic database transaction swaps the roles, terminates all existing sessions of the outgoing admin, sets the outgoing admin's new role (default `RESIDENT`), notifies Chairman and Governing Body, and writes an immutable audit trail entry.
 
 ### 6.3 Emergency Break-Glass (Server Shell)
 In the event of sudden absence or complete lockout of the Super Admin:
@@ -113,7 +122,7 @@ In the event of sudden absence or complete lockout of the Super Admin:
   ```bash
   pnpm admin:emergency-transfer --new-admin-id=<member_id> --witness1="Secretary Name" --witness2="Chairman Name"
   ```
-- The command verifies that the nominee is an active member, reassigns the `SUPER_ADMIN` role, terminates previous sessions, enforces TOTP re-enrolment, and appends a tamper-proof entry to the audit log recording the identity of both witnesses.
+- The command verifies that the nominee is an active member, reassigns the `SUPER_ADMIN` role, terminates previous sessions, marks `must_change_password=true`, and appends a tamper-proof entry to the audit log recording the identity of both witnesses.
 - A high-visibility banner is shown to all administrators at their next login.
 
 ---
@@ -122,8 +131,9 @@ In the event of sudden absence or complete lockout of the Super Admin:
 
 - **Headers**: Helmet with strict Content Security Policy (`default-src 'self'`).
 - **CORS**: Strict origin whitelist configured via `CORS_ORIGINS`.
+- **IP Restriction**: Optional `ADMIN_IP_ALLOWLIST` restricts administrative endpoints to designated trusted subnets.
 - **Cookies**: `HttpOnly`, `SameSite=Lax`, `Secure`, and `__Host-` prefix on HTTPS.
-- **PII Redaction**: Application logger redacts passwords, tokens, activation codes, security answers, and TOTP secrets from console and file logs.
+- **PII Redaction**: Application logger redacts passwords, tokens, activation codes, security answers, and starting credentials from console and file logs.
 
 ---
 

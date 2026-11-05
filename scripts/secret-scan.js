@@ -31,7 +31,8 @@ const SECRET_PATTERNS = [
   { name: 'AWS Access Key', regex: /AKIA[0-9A-Z]{16}/ },
   { name: 'Generic API Secret Key', regex: /(api_key|apikey|secret_key|client_secret)\s*[:=]\s*["'][a-zA-Z0-9_\-]{20,}["']/i },
   { name: 'Hardcoded Password Assignment', regex: /(?:password|passwd|pwd)\s*[:=]\s*["'](?![$%{\[])[a-zA-Z0-9!@#$%^&*()_+]{8,}["']/i },
-  { name: 'Default Admin Password', regex: /(?:password|pwd)\s*[:=]\s*["'](admin|root|password|123456|secret)["']/i },
+  { name: 'Default Admin Password', regex: /(?:password|pwd)\s*[:=]\s*["'](admin|root|password|123456|secret|ChangeMe)["']/i },
+  { name: 'Hardcoded Default Credential', regex: /(?:default_password|admin_pass|superadmin_pass|initial_password)\s*[:=]\s*["'][^"']+["']/i },
   { name: 'Slack/Discord Webhook', regex: /https:\/\/(hooks\.slack\.com|discord\.com\/api\/webhooks)\//i },
   { name: 'Twilio Auth Token', regex: /SK[0-9a-fA-F]{32}/ },
   { name: 'SendGrid API Key', regex: /SG\.[a-zA-Z0-9_\-\.]{40,}/ },
@@ -63,6 +64,16 @@ function scanDirectory(dir) {
 }
 
 function scanFile(filePath, relPath) {
+  // Allow test fixtures (*.spec.ts, *.test.ts, /test/, /fixtures/)
+  if (
+    relPath.includes('/test/') ||
+    relPath.includes('/fixtures/') ||
+    relPath.includes('.spec.') ||
+    relPath.includes('.test.')
+  ) {
+    return;
+  }
+
   try {
     const content = fs.readFileSync(filePath, 'utf-8');
     const lines = content.split('\n');

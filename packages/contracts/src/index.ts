@@ -94,22 +94,37 @@ export const SetupSecurityQuestionsSchema = z.object({
 export type SetupSecurityQuestionsDto = z.infer<typeof SetupSecurityQuestionsSchema>;
 
 export const EnrolTotpSchema = z.object({
-  totpToken: z.string(),
-  code: z.string().length(6),
+  totpToken: z.string().optional(),
+  code: z.string().optional(),
 });
 export type EnrolTotpDto = z.infer<typeof EnrolTotpSchema>;
 
 export const Verify2faSchema = z.object({
-  tempToken: z.string(),
-  code: z.string().min(6).max(8), // 6-digit TOTP or 8-char backup code
+  tempToken: z.string().optional(),
+  code: z.string().optional(),
 });
 export type Verify2faDto = z.infer<typeof Verify2faSchema>;
 
 export const StepUpSchema = z.object({
-  password: z.string().min(1),
-  totpCode: z.string().length(6).optional(),
+  password: z.string().min(1, 'Password is required for step-up confirmation'),
+  totpCode: z.string().optional(),
 });
 export type StepUpDto = z.infer<typeof StepUpSchema>;
+
+export const FirstLoginSchema = z.object({
+  newPassword: z.string().min(10, 'Password must be at least 10 characters'),
+  confirmPassword: z.string().min(10, 'Confirm password must be at least 10 characters'),
+  questions: z
+    .array(
+      z.object({
+        ordinal: z.number().int().min(1).max(3),
+        questionText: z.string().min(10).max(150),
+        answer: z.string().min(6).max(100),
+      })
+    )
+    .optional(),
+});
+export type FirstLoginDto = z.infer<typeof FirstLoginSchema>;
 
 export const RecoveryStartSchema = z.object({
   username: z.string().min(3),
@@ -153,6 +168,7 @@ export type SetupFirstAdminDto = z.infer<typeof SetupFirstAdminSchema>;
 export const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1),
   newPassword: z.string().min(10),
+  confirmPassword: z.string().optional(),
 });
 export type ChangePasswordDto = z.infer<typeof ChangePasswordSchema>;
 

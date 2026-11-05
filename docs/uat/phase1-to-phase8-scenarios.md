@@ -18,7 +18,7 @@
 - **Phase**: 1 & 2
 - **Preconditions**: Fresh database installation, Super Admin initialized.
 - **Steps**:
-  1. Super Admin logs in at `/login` with username and TOTP.
+  1. Super Admin logs in at `/login` with username and password.
   2. Navigates to `/admin/users/import`, uploads `sample-flats.csv` (10 flats, 15 residents).
   3. Previews record counts and executes step-up authentication. Commits import.
   4. Navigates to `/admin/credential-slips`, generates activation slips for Wing A.

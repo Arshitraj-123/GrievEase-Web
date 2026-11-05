@@ -21,6 +21,7 @@
     "db:env": "node scripts/db-env.js",
     "db:grants": "node scripts/db-grants.js",
     "db:check": "node scripts/db-check.js",
+    "admin:provision": "pnpm --filter @grievease/api admin:provision",
     "admin:bootstrap": "pnpm --filter @grievease/api admin:bootstrap",
     "admin:emergency-transfer": "pnpm --filter @grievease/api admin:emergency-transfer",
     "audit:verify": "pnpm --filter @grievease/api audit:verify",

@@ -9,9 +9,11 @@ import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
   generateActivationCode,
+  generateSecureStartingPassword,
   sha256Hex,
 } from '../../common/utils/security-crypto';
-import { Role } from '@grievease/contracts';
+import { hashPassword, validatePasswordStrength } from '../../common/utils/password-policy';
+import { Role, isAdminRole } from '@grievease/contracts';
 
 @Injectable()
 export class UsersService {
@@ -153,9 +155,71 @@ export class UsersService {
 
       // Generate unique Member ID if not given: e.g. GV-A101-R...
       const memberId = `GV-${dto.wing}${dto.flat}-${dto.role.slice(0, 3)}-${Date.now().toString().slice(-4)}`;
-      const generatedUsername = dto.username || `${dto.fullName.toLowerCase().replace(/[^a-z0-9]/g, '')}.${Date.now().toString().slice(-4)}`;
+      const issuanceMode = process.env.ACCOUNT_ISSUANCE_MODE || 'TEMP_PASSWORD';
+      // In TEMP_PASSWORD mode, username defaults to member ID per client rules
+      const generatedUsername = dto.username || (issuanceMode === 'TEMP_PASSWORD' ? memberId : `${dto.fullName.toLowerCase().replace(/[^a-z0-9]/g, '')}.${Date.now().toString().slice(-4)}`);
 
-      // Insert User in INVITED status
+      if (issuanceMode === 'TEMP_PASSWORD') {
+        const isAdmin = isAdminRole(dto.role);
+        let plainPassword = (dto as any).password;
+        if (plainPassword) {
+          const passCheck = validatePasswordStrength(plainPassword, {
+            isAdmin,
+            username: generatedUsername,
+            mobile: dto.mobile,
+            flat: dto.flat,
+            fullName: dto.fullName,
+          });
+          if (!passCheck.valid) {
+            throw new BadRequestException(passCheck.reason);
+          }
+        } else {
+          plainPassword = generateSecureStartingPassword(14);
+        }
+
+        const passHash = await hashPassword(plainPassword);
+
+        // Insert User in ACTIVE status with must_change_password=true
+        const userRes = await client.query(`
+          INSERT INTO app_user (
+            society_id, flat_id, member_id, username, full_name, mobile, email,
+            role, status, directory_visible, password_hash, must_change_password
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ACTIVE', $9, $10, true)
+          RETURNING id, member_id, username, full_name, role;
+        `, [
+          societyId,
+          flatId,
+          memberId,
+          generatedUsername,
+          dto.fullName,
+          dto.mobile,
+          dto.email || null,
+          dto.role,
+          dto.directoryVisible || false,
+          passHash,
+        ]);
+
+        const newUser = userRes.rows[0];
+
+        await this.auditService.append({
+          societyId,
+          actorId: creatorId,
+          actorRole: 'SUPER_ADMIN',
+          action: 'USER_CREATED',
+          entityType: 'app_user',
+          entityId: newUser.id,
+          after: { username: newUser.username, role: newUser.role, memberId: newUser.member_id, issuanceMode: 'TEMP_PASSWORD' },
+        });
+
+        await client.query('COMMIT');
+
+        return {
+          user: newUser,
+          startingPassword: plainPassword, // Shown ONCE in response
+        };
+      }
+
+      // ACTIVATION_CODE mode (legacy fallback)
       const userRes = await client.query(`
         INSERT INTO app_user (
           society_id, flat_id, member_id, username, full_name, mobile, email,
@@ -195,7 +259,7 @@ export class UsersService {
         action: 'USER_CREATED',
         entityType: 'app_user',
         entityId: newUser.id,
-        after: { username: newUser.username, role: newUser.role, memberId: newUser.member_id },
+        after: { username: newUser.username, role: newUser.role, memberId: newUser.member_id, issuanceMode: 'ACTIVATION_CODE' },
       });
 
       await client.query('COMMIT');
@@ -305,8 +369,97 @@ export class UsersService {
         after: { role: newRole },
       });
 
+      // In-app alert to Chairman and Governing Body on role changes
+      await this.notificationsService.send({
+        societyId,
+        targetRole: 'CHAIRMAN',
+        title: '⚠️ USER ROLE CHANGED',
+        message: `User '${user.username}' role was changed from ${oldRole} to ${newRole} by the Super Admin.`,
+        type: 'WARNING',
+      });
+      await this.notificationsService.send({
+        societyId,
+        targetRole: 'GOVERNING_BODY',
+        title: '⚠️ USER ROLE CHANGED',
+        message: `User '${user.username}' role was changed from ${oldRole} to ${newRole} by the Super Admin.`,
+        type: 'WARNING',
+      });
+
       await client.query('COMMIT');
       return { success: true, message: `Role changed from ${oldRole} to ${newRole}` };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async resetUserPassword(userId: string, societyId: string, adminId: string, typedPassword?: string) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+
+      const userRes = await client.query(
+        `SELECT id, username, full_name, role, society_id FROM app_user WHERE id = $1 AND society_id = $2;`,
+        [userId, societyId]
+      );
+      if (userRes.rows.length === 0) throw new NotFoundException('User not found');
+      const user = userRes.rows[0];
+
+      const isAdmin = isAdminRole(user.role as Role);
+      let plainPassword = typedPassword;
+      if (plainPassword) {
+        const passCheck = validatePasswordStrength(plainPassword, {
+          isAdmin,
+          username: user.username,
+        });
+        if (!passCheck.valid) {
+          throw new BadRequestException(passCheck.reason);
+        }
+      } else {
+        plainPassword = generateSecureStartingPassword(14);
+      }
+
+      const passHash = await hashPassword(plainPassword);
+
+      // Store Argon2id hash only, set must_change_password=true
+      await client.query(`
+        UPDATE app_user
+        SET password_hash = $1, must_change_password = true, password_changed_at = NOW(), status = 'ACTIVE'
+        WHERE id = $2;
+      `, [passHash, user.id]);
+
+      // Revoke all active sessions for that user
+      await client.query(`UPDATE device_session SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL;`, [user.id]);
+
+      // Notify the user in-app
+      await this.notificationsService.send({
+        societyId,
+        userId: user.id,
+        title: '🔑 PASSWORD RESET BY SUPER ADMIN',
+        message: 'Your account password has been reset by the Super Admin. You will be required to set your own password upon next sign-in.',
+        type: 'ALERT',
+      });
+
+      await this.auditService.append({
+        societyId,
+        actorId: adminId,
+        actorRole: 'SUPER_ADMIN',
+        action: 'USER_PASSWORD_RESET_BY_ADMIN',
+        entityType: 'app_user',
+        entityId: user.id,
+        after: { username: user.username, role: user.role, mustChangePassword: true },
+      });
+
+      await client.query('COMMIT');
+
+      return {
+        success: true,
+        startingPassword: plainPassword, // Shown ONCE in response
+        message: `Starting password generated for user '${user.username}'. All prior sessions revoked.`,
+      };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
@@ -422,6 +575,81 @@ export class UsersService {
     }
   }
 
+  async acceptSuperAdminTransfer(transferId: string, nomineeUserId: string) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+
+      const transferRes = await client.query(`
+        SELECT t.*, u.society_id, u.username, u.full_name
+        FROM super_admin_transfer t
+        JOIN app_user u ON t.to_user = u.id
+        WHERE t.id = $1 AND t.to_user = $2 AND t.status = 'PENDING';
+      `, [transferId, nomineeUserId]);
+
+      if (transferRes.rows.length === 0) {
+        throw new NotFoundException('No pending nomination found for your account.');
+      }
+
+      const transfer = transferRes.rows[0];
+      if (new Date(transfer.expires_at) < new Date()) {
+        await client.query(`UPDATE super_admin_transfer SET status = 'EXPIRED' WHERE id = $1;`, [transferId]);
+        throw new BadRequestException('This nomination has expired.');
+      }
+
+      await client.query(`UPDATE super_admin_transfer SET status = 'ACCEPTED' WHERE id = $1;`, [transferId]);
+
+      // Notify current Super Admin that the nominee has accepted
+      await this.notificationsService.send({
+        societyId: transfer.society_id,
+        userId: transfer.from_user,
+        title: '👑 NOMINEE ACCEPTED SUPER ADMIN TRANSFER',
+        message: `${transfer.full_name} (${transfer.username}) has accepted the Super Admin nomination. Please confirm the role transfer with your password.`,
+        type: 'ALERT',
+      });
+
+      await this.auditService.append({
+        societyId: transfer.society_id,
+        actorId: nomineeUserId,
+        actorRole: 'RESIDENT',
+        action: 'SUPER_ADMIN_TRANSFER_ACCEPTED',
+        entityType: 'super_admin_transfer',
+        entityId: transferId,
+        after: { nomineeId: nomineeUserId },
+      });
+
+      await client.query('COMMIT');
+      return { success: true, message: 'Super Admin nomination accepted. Awaiting current Super Admin final confirmation.' };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async cancelSuperAdminTransfer(transferId: string, currentAdminId: string) {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(`
+        UPDATE super_admin_transfer
+        SET status = 'CANCELLED'
+        WHERE id = $1 AND from_user = $2 AND status IN ('PENDING', 'ACCEPTED')
+        RETURNING *;
+      `, [transferId, currentAdminId]);
+
+      if (res.rows.length === 0) {
+        throw new BadRequestException('Transfer nomination not found or already closed.');
+      }
+
+      return { success: true, message: 'Transfer nomination cancelled.' };
+    } finally {
+      client.release();
+    }
+  }
+
   async confirmSuperAdminTransfer(transferId: string, currentAdminId: string, demotedRole: Role = 'RESIDENT') {
     const client = await pool.connect();
     try {
@@ -430,11 +658,11 @@ export class UsersService {
 
       const transferRes = await client.query(`
         SELECT * FROM super_admin_transfer
-        WHERE id = $1 AND from_user = $2 AND status = 'PENDING';
+        WHERE id = $1 AND from_user = $2 AND status IN ('ACCEPTED', 'PENDING');
       `, [transferId, currentAdminId]);
 
       if (transferRes.rows.length === 0) {
-        throw new NotFoundException('No pending nomination found for this transfer ID');
+        throw new NotFoundException('No pending or accepted nomination found for this transfer ID');
       }
 
       const transfer = transferRes.rows[0];
@@ -453,16 +681,15 @@ export class UsersService {
       // 2. Promote nominee
       await client.query(`UPDATE app_user SET role = 'SUPER_ADMIN' WHERE id = $1;`, [toUserId]);
 
-      // 3. Revoke all sessions & backup codes of outgoing admin
+      // 3. Revoke all sessions of outgoing admin
       await client.query(`UPDATE device_session SET revoked_at = NOW() WHERE user_id = $1;`, [currentAdminId]);
-      await client.query(`DELETE FROM totp_backup_code WHERE user_id = $1;`, [currentAdminId]);
 
       // 4. Mark transfer COMPLETED
       await client.query(`
         UPDATE super_admin_transfer SET status = 'COMPLETED', completed_at = NOW() WHERE id = $1;
       `, [transferId]);
 
-      // Audit and notify Governing Body
+      // Audit and notify Chairman and Governing Body
       await this.auditService.append({
         societyId: toUser.society_id,
         actorId: currentAdminId,
@@ -476,9 +703,17 @@ export class UsersService {
 
       await this.notificationsService.send({
         societyId: toUser.society_id,
+        targetRole: 'CHAIRMAN',
+        title: '👑 SUPER ADMIN ROLE TRANSFER COMPLETED',
+        message: `Super Admin role was successfully transferred to ${toUser.full_name} (${toUser.username}). Outgoing admin role set to ${demotedRole}.`,
+        type: 'ALERT',
+      });
+
+      await this.notificationsService.send({
+        societyId: toUser.society_id,
         targetRole: 'GOVERNING_BODY',
         title: '👑 SUPER ADMIN ROLE TRANSFER COMPLETED',
-        message: `Super Admin role successfully transferred to ${toUser.full_name} (${toUser.username}). Outgoing admin role set to ${demotedRole}.`,
+        message: `Super Admin role was successfully transferred to ${toUser.full_name} (${toUser.username}). Outgoing admin role set to ${demotedRole}.`,
         type: 'ALERT',
       });
 
@@ -611,5 +846,25 @@ export class UsersService {
     values.push(userId);
     await pool.query(`UPDATE app_user SET ${updates.join(', ')} WHERE id = $${idx};`, values);
     return { success: true, message: 'Preferences updated.' };
+  }
+
+  async getLoginHistory(userId: string) {
+    const res = await pool.query(`
+      SELECT id, action, ip, device, created_at,
+             (action = 'LOGIN_SUCCESS') as success
+      FROM audit_log
+      WHERE actor_id = $1 AND action IN ('LOGIN_SUCCESS', 'LOGIN_FAILURE', 'LOGIN_LOCKOUT')
+      ORDER BY created_at DESC
+      LIMIT 25;
+    `, [userId]);
+    return res.rows;
+  }
+
+  async revokeAllUserSessions(userId: string) {
+    await pool.query(`
+      UPDATE device_session SET revoked_at = NOW()
+      WHERE user_id = $1 AND revoked_at IS NULL;
+    `, [userId]);
+    return { success: true, message: 'All active sessions revoked across all devices.' };
   }
 }

@@ -67,9 +67,10 @@ If the society has only ONE administrator:
 
 ## 5. Super Admin Transfer & Break-Glass
 
-### Transferring Role:
-1. Navigate to `/admin/roles/transfer`.
-2. Select an existing Committee or Secretary user.
-3. Enter current Super Admin password and TOTP code.
-4. Click **Transfer Super Admin Role**. The action is permanently recorded in the hash-chained `audit_log`.
+### Transferring Role (Mutual Acceptance Flow):
+1. Navigate to `/admin/super-admin-transfer`.
+2. Nominate an active resident (valid for 72 hours, cancellable anytime).
+3. The nominee logs in with their own account and accepts the nomination.
+4. Current Super Admin confirms the transfer with mandatory password re-entry step-up.
+5. An atomic database transaction swaps the role, invalidates outgoing admin sessions, demotes outgoing admin to RESIDENT, alerts Chairman and Governing Body, and writes to the hash-chained `audit_log`. Direct credential sharing is strictly prohibited.
 

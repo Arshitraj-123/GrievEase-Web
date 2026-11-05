@@ -106,14 +106,10 @@ function LoginContent() {
 
       setIsSuccess(true);
 
-      // Handle 2FA redirect
-      if (res.require2fa || res.require2faSetup) {
+      // Handle forced password change (first-login)
+      if (res.user?.mustChangePassword) {
         setTimeout(() => {
-          router.push(
-            `/login/2fa?temp=${encodeURIComponent(res.tempToken)}&setup=${
-              res.require2faSetup ? 'true' : 'false'
-            }&next=${encodeURIComponent(nextUrl)}`
-          );
+          router.push(`/first-login?next=${encodeURIComponent(nextUrl)}`);
         }, 500);
         return;
       }

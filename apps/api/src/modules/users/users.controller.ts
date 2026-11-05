@@ -97,6 +97,23 @@ export class UsersController {
     return this.usersService.nominateSuperAdmin(nomineeUserId, user.userId, user.societyId);
   }
 
+  @Post('super-admin/accept')
+  async acceptSuperAdmin(
+    @Body('transferId') transferId: string,
+    @CurrentUser() user: UserPayload
+  ) {
+    return this.usersService.acceptSuperAdminTransfer(transferId, user.userId);
+  }
+
+  @Post('super-admin/cancel')
+  @Roles('SUPER_ADMIN')
+  async cancelSuperAdmin(
+    @Body('transferId') transferId: string,
+    @CurrentUser() user: UserPayload
+  ) {
+    return this.usersService.cancelSuperAdminTransfer(transferId, user.userId);
+  }
+
   @Post('super-admin/confirm')
   @UseGuards(StepUpGuard)
   @RequireStepUp()
@@ -107,6 +124,16 @@ export class UsersController {
     @CurrentUser() user: UserPayload
   ) {
     return this.usersService.confirmSuperAdminTransfer(transferId, user.userId, demotedRole);
+  }
+
+  @Get('me/login-history')
+  async getLoginHistory(@CurrentUser() user: UserPayload) {
+    return this.usersService.getLoginHistory(user.userId);
+  }
+
+  @Post('me/sessions/revoke-all')
+  async revokeAllSessions(@CurrentUser() user: UserPayload) {
+    return this.usersService.revokeAllUserSessions(user.userId);
   }
 
   @Get('me/sessions')
@@ -138,6 +165,18 @@ export class UsersController {
     @Body() body: { language?: string; fontSize?: string; directoryVisible?: boolean }
   ) {
     return this.usersService.updateMyPreferences(user.userId, body);
+  }
+
+  @Post(':id/reset-password')
+  @UseGuards(StepUpGuard)
+  @RequireStepUp()
+  @Roles('SUPER_ADMIN')
+  async resetPassword(
+    @Param('id') id: string,
+    @Body('password') password: string,
+    @CurrentUser() user: UserPayload
+  ) {
+    return this.usersService.resetUserPassword(id, user.societyId, user.userId, password);
   }
 
   @Get(':id')

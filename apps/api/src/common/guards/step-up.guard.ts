@@ -35,7 +35,7 @@ export class StepUpGuard implements CanActivate {
     if (!stepUpToken) {
       throw new ForbiddenException({
         code: 'STEP_UP_REQUIRED',
-        message: 'Step-up authentication required. Please re-enter your password and TOTP code to proceed.',
+        message: 'Step-up authentication required. Please re-enter your password to proceed.',
       });
     }
 

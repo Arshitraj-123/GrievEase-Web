@@ -95,24 +95,11 @@ export class AuthController {
     return { success: true, message: 'Logged out successfully.' };
   }
 
-  @Post('2fa/verify')
-  async verify2fa(
-    @Body() body: { tempToken: string; code: string },
-    @Ip() ip: string,
-    @Headers('user-agent') userAgent: string = 'Browser',
-    @Res({ passthrough: true }) res: Response
-  ) {
-    const result = await this.authService.verify2fa(body, ip, userAgent);
-    res.cookie(getCookieName('access_token'), result.accessToken, getCookieOptions(15 * 60 * 1000));
-    res.cookie(getCookieName('refresh_token'), result.refreshToken, getCookieOptions(7 * 24 * 60 * 60 * 1000));
-    return result;
-  }
-
   @Post('step-up')
   @UseGuards(JwtGuard)
   async stepUp(
     @CurrentUser('userId') userId: string,
-    @Body() body: { password: string; totpCode?: string },
+    @Body() body: { password: string },
     @Res({ passthrough: true }) res: Response
   ) {
     const result = await this.authService.stepUp(userId, body);
@@ -120,45 +107,28 @@ export class AuthController {
     return result;
   }
 
-  @Post('activate')
-  async activate(@Body() body: { username: string; activationCode: string; verifyDetail: string }) {
-    return this.authService.activate(body);
-  }
-
-  @Post('activate/password')
-  async setInitialPassword(@Body() body: { activationToken: string; newPassword: string; confirmPassword?: string }) {
-    return this.authService.setInitialPassword(body);
-  }
-
-  @Post('activate/recovery')
-  async setupRecovery(
-    @Body() body: { activationToken: string; questions: any[] },
+  @Post('first-login')
+  @UseGuards(JwtGuard)
+  async firstLogin(
+    @CurrentUser('userId') userId: string,
+    @CurrentUser('sessionId') sessionId: string,
+    @Body() body: any,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent: string = 'Browser',
-    @Res({ passthrough: true }) res: Response
+    @Headers('user-agent') userAgent: string = 'Browser'
   ) {
-    const result = await this.authService.setupSecurityQuestions(body, ip, userAgent);
-    res.cookie(getCookieName('access_token'), result.accessToken, getCookieOptions(15 * 60 * 1000));
-    res.cookie(getCookieName('refresh_token'), result.refreshToken, getCookieOptions(7 * 24 * 60 * 60 * 1000));
-    return result;
+    return this.authService.completeFirstLogin(userId, body, ip, userAgent, sessionId);
   }
 
-  @Post('activate/totp')
-  async enrolTotp(@Body() body: { tempToken: string }) {
-    return this.authService.enrolTotp(body.tempToken);
-  }
-
-  @Post('activate/totp/confirm')
-  async confirmTotp(
-    @Body() body: { totpToken: string; code: string },
+  @Post('change-password')
+  @UseGuards(JwtGuard)
+  async changePassword(
+    @CurrentUser('userId') userId: string,
+    @CurrentUser('sessionId') sessionId: string,
+    @Body() body: any,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent: string = 'Browser',
-    @Res({ passthrough: true }) res: Response
+    @Headers('user-agent') userAgent: string = 'Browser'
   ) {
-    const result = await this.authService.confirmTotpEnrolment(body, ip, userAgent);
-    res.cookie(getCookieName('access_token'), result.accessToken, getCookieOptions(15 * 60 * 1000));
-    res.cookie(getCookieName('refresh_token'), result.refreshToken, getCookieOptions(7 * 24 * 60 * 60 * 1000));
-    return result;
+    return this.authService.changePassword(userId, body, ip, userAgent, sessionId);
   }
 
   @Post('recovery/start')

@@ -11,19 +11,17 @@ export interface StepUpModalProps {
   title?: string;
   description?: string;
   onSuccess: (stepUpToken: string) => Promise<void>;
-  requireTotp?: boolean;
+  requireTotp?: boolean; // kept for backwards compatibility, not rendered
 }
 
 export function StepUpModal({
   isOpen,
   onClose,
   title = 'Elevated Security Verification',
-  description = 'This sensitive action requires confirming your administrative credentials.',
+  description = 'This sensitive action requires confirming your administrative password.',
   onSuccess,
-  requireTotp = true,
 }: StepUpModalProps) {
   const [password, setPassword] = useState('');
-  const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -33,12 +31,11 @@ export function StepUpModal({
     setIsLoading(true);
 
     try {
-      const res = await api.stepUp({ password, totpCode: requireTotp ? totpCode : undefined });
+      const res = await api.stepUp({ password });
       if (res.stepUpToken) {
         await onSuccess(res.stepUpToken);
         onClose();
         setPassword('');
-        setTotpCode('');
       }
     } catch (err: any) {
       setError(err.message || 'Verification failed. Please check your credentials.');
@@ -66,20 +63,6 @@ export function StepUpModal({
           onChange={(e) => setPassword(e.target.value)}
           required
         />
-
-        {requireTotp && (
-          <Input
-            id="stepup-totp"
-            label="6-Digit Authenticator (TOTP) Code"
-            type="text"
-            placeholder="123456"
-            maxLength={6}
-            value={totpCode}
-            onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
-            leftIcon={<KeyRound className="w-4 h-4" />}
-            required
-          />
-        )}
 
         <div className="flex justify-end gap-3 pt-3">
           <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isLoading}>

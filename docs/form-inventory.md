@@ -10,7 +10,7 @@
 | `/activate`<br>_apps/web/src/app/activate/page.tsx_ | **activate** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `/activate/password`<br>_apps/web/src/app/activate/password/page.tsx_ | **activate/password** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `/activate/recovery`<br>_apps/web/src/app/activate/recovery/page.tsx_ | **activate/recovery** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
-| `/activate/totp`<br>_apps/web/src/app/activate/totp/page.tsx_ | **activate/totp** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
+| `/first-login`<br>_apps/web/src/app/first-login/page.tsx_ | **first-login** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `/admin/amenities`<br>_apps/web/src/app/admin/amenities/page.tsx_ | **Amenities Management** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 3 (120 req/min) | Idempotency-Key Header Supported |
 | `/admin/audit`<br>_apps/web/src/app/admin/audit/page.tsx_ | **Cryptographic Audit Trail** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 3 (120 req/min) | Idempotency-Key Header Supported |
 | `/admin/billing/adjustments`<br>_apps/web/src/app/admin/billing/adjustments/page.tsx_ | **Financial Adjustments & Waivers** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 3 (120 req/min) | Idempotency-Key Header Supported |
@@ -73,7 +73,6 @@
 | `/guard/incidents`<br>_apps/web/src/app/guard/incidents/page.tsx_ | **Report Security Observation / Incident** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 3 (120 req/min) | Idempotency-Key Header Supported |
 | `/guard/shift`<br>_apps/web/src/app/guard/shift/page.tsx_ | **guard/shift** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 3 (120 req/min) | Idempotency-Key Header Supported |
 | `/guard/staff`<br>_apps/web/src/app/guard/staff/page.tsx_ | **guard/staff** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 3 (120 req/min) | Idempotency-Key Header Supported |
-| `/login/2fa`<br>_apps/web/src/app/login/2fa/page.tsx_ | **login/2fa** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `/login`<br>_apps/web/src/app/login/page.tsx_ | **login** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `/onboarding/profile`<br>_apps/web/src/app/onboarding/profile/page.tsx_ | **onboarding/profile** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 3 (120 req/min) | Idempotency-Key Header Supported |
 | `/reset-password`<br>_apps/web/src/app/reset-password/page.tsx_ | **reset-password** | `standard_form_fields` | Enforced (Zod/Pipe) | `SameSite=Lax` + Header | Tier 3 (120 req/min) | Idempotency-Key Header Supported |
@@ -101,13 +100,12 @@
 | `POST` | `/api/v1/auth/login` | `any` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `POST` | `/api/v1/auth/refresh` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `POST` | `/api/v1/auth/logout` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
-| `POST` | `/api/v1/auth/2fa/verify` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
+| `POST` | `/api/v1/auth/first-login` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
+| `POST` | `/api/v1/auth/change-password` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `POST` | `/api/v1/auth/step-up` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `POST` | `/api/v1/auth/activate` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `POST` | `/api/v1/auth/activate/password` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `POST` | `/api/v1/auth/activate/recovery` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
-| `POST` | `/api/v1/auth/activate/totp` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
-| `POST` | `/api/v1/auth/activate/totp/confirm` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `POST` | `/api/v1/auth/recovery/start` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `POST` | `/api/v1/auth/recovery/verify-questions` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |
 | `POST` | `/api/v1/auth/recovery/use-code` | `Zod / Nest ValidationPipe` | Enforced (Whitelist: true) | Tier 1 (5 req/min) | Idempotency-Key Header Supported |

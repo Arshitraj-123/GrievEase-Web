@@ -49,11 +49,11 @@
   "A01": {
     "title": "First-Run Super Admin Setup",
     "role": "Super Admin",
-    "goal": "Bootstrap master administrator account and enroll mandatory TOTP",
+    "goal": "Bootstrap master administrator account with 14+ character secure password policy",
     "steps": {
       "1": "Navigating to /setup with single-use cryptographic bootstrap token.",
       "2": "Creating master administrator username and high-entropy password.",
-      "3": "Enrolling mandatory TOTP authenticator with verification code.",
+      "3": "Enforcing 14+ character administrator password policy and account controls.",
       "4": "Submitting setup; /setup endpoint is permanently sealed with 404."
     }
   },

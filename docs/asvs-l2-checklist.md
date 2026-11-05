@@ -18,12 +18,12 @@ This document benchmarks the GrievEase architecture, code, and operational contr
 | ID | Requirement | Verification in GrievEase | Code & Test Reference | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **2.1.1** | Passwords hashed with approved modern algorithm (Argon2id, bcrypt, or PBKDF2). | Passwords hashed with Argon2id (`m=65536, t=3, p=2`) with unique random salt. | `apps/api/src/modules/auth/auth.service.ts`, `test/unit/password-policy.spec.ts` | **VERIFIED** |
-| **2.1.2** | Password minimum length enforced (10 for users/guards/vendors; 12 for admins). | Zod schema checks and service-level password validator reject weak or breached passwords. | `packages/contracts/src/auth.schema.ts`, `auth.service.ts` | **VERIFIED** |
-| **2.1.7** | Common dictionary / breached passwords blocked offline. | Built-in offline blacklist of top 100,000 common passwords evaluated without third-party network APIs. | `apps/api/src/common/utils/password-blacklist.ts` | **VERIFIED** |
+| **2.1.2** | Password minimum length enforced (10 for users/guards/vendors; 14 or 18+ char passphrase for admins). | Zod schema checks and service-level password validator reject weak or breached passwords. | `packages/contracts/src/index.ts`, `password-policy.ts` | **VERIFIED** |
+| **2.1.7** | Common dictionary / breached passwords blocked offline. | Built-in offline blacklist of top common passwords evaluated without third-party network APIs. | `apps/api/src/common/utils/password-policy.ts` | **VERIFIED** |
 | **2.1.9** | Constant-time execution for user authentication to prevent user enumeration. | `dummyVerify()` runs full Argon2id hash computation when a username is absent. | `auth.service.ts`, `test/unit/password-policy.spec.ts` | **VERIFIED** |
 | **2.2.1** | Anti-automation / rate limiting protects authentication endpoints. | Cryptographic Proof-of-Work (PoW) SHA-256 puzzle enforced after 3 failures; 5 failures locks account. | `apps/api/src/modules/auth/pow.service.ts`, `test/unit/proof-of-work.spec.ts` | **VERIFIED** |
-| **2.4.1** | Multi-Factor Authentication (MFA) required for all administrative roles. | RFC 6238 TOTP enforced for `SECRETARY`, `CHAIRMAN`, `COMMITTEE`, `SUPER_ADMIN`; 10 Argon2id backup codes. | `apps/api/src/modules/auth/totp.service.ts` | **VERIFIED** |
-| **2.8.1** | Step-Up authentication for sensitive administrative operations. | Step-up JWT claim (5-minute TTL) required for bulk imports, role transfers, credential slips, and key exports. | `apps/api/src/common/guards/step-up.guard.ts` | **VERIFIED** |
+| **2.4.1** | Multi-Factor Authentication (MFA) client exception & compensating controls. | Client risk accepted (`ADMIN_SECOND_FACTOR=NONE`). Compensating controls: 14+ char admin password policy, 30m idle session timeout, password re-entry step-up, new-device alerts, dual-approver reveal. | `docs/SECURITY.md`, `provision.ts` | **CLIENT ACCEPTED RISK** |
+| **2.8.1** | Step-Up authentication for sensitive administrative operations. | Step-up JWT claim (5-minute TTL via password re-entry) required for bulk imports, role transfers, credential slips, and identity reveal. | `apps/api/src/common/guards/step-up.guard.ts` | **VERIFIED** |
 
 ---
 

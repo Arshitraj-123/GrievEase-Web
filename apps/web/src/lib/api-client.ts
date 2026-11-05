@@ -64,20 +64,16 @@ export const api = {
   login: (body: any) => request('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
   refresh: () => request('/auth/refresh', { method: 'POST' }),
   logout: () => request('/auth/logout', { method: 'POST' }),
-  verify2fa: (body: { tempToken: string; code: string }) =>
-    request('/auth/2fa/verify', { method: 'POST', body: JSON.stringify(body) }),
-  stepUp: (body: { password: string; totpCode?: string }) =>
+  stepUp: (body: { password: string }) =>
     request('/auth/step-up', { method: 'POST', body: JSON.stringify(body) }),
+  firstLogin: (body: any) => request('/auth/first-login', { method: 'POST', body: JSON.stringify(body) }),
+  changePassword: (body: any) => request('/auth/change-password', { method: 'POST', body: JSON.stringify(body) }),
   activate: (body: { username: string; activationCode: string; verifyDetail: string }) =>
     request('/auth/activate', { method: 'POST', body: JSON.stringify(body) }),
   setInitialPassword: (body: { activationToken: string; newPassword: string; confirmPassword?: string }) =>
     request('/auth/activate/password', { method: 'POST', body: JSON.stringify(body) }),
   setupRecovery: (body: { activationToken: string; questions: any[] }) =>
     request('/auth/activate/recovery', { method: 'POST', body: JSON.stringify(body) }),
-  enrolTotp: (tempToken: string) =>
-    request('/auth/activate/totp', { method: 'POST', body: JSON.stringify({ tempToken }) }),
-  confirmTotp: (body: { totpToken: string; code: string }) =>
-    request('/auth/activate/totp/confirm', { method: 'POST', body: JSON.stringify(body) }),
   startRecovery: (username: string) =>
     request('/auth/recovery/start', { method: 'POST', body: JSON.stringify({ username }) }),
   verifyRecoveryQuestions: (body: { username: string; answers: any[] }) =>
@@ -113,8 +109,16 @@ export const api = {
     request('/users/me/preferences', { method: 'PATCH', body: JSON.stringify(body) }),
   revokeMySession: (sessionId: string) => request(`/users/me/sessions/${sessionId}`, { method: 'DELETE' }),
   revokeOtherSessions: () => request('/users/me/sessions/revoke-others', { method: 'POST' }),
+  revokeAllSessions: () => request('/users/me/sessions/revoke-all', { method: 'POST' }),
+  getLoginHistory: () => request('/users/me/login-history'),
+  resetUserPassword: (id: string, stepUpToken: string, password?: string) =>
+    request(`/users/${id}/reset-password`, { method: 'POST', body: JSON.stringify({ password }) }, stepUpToken),
   nominateSuperAdmin: (nomineeUserId: string) =>
     request('/users/super-admin/nominate', { method: 'POST', body: JSON.stringify({ nomineeUserId }) }),
+  acceptSuperAdmin: (transferId: string) =>
+    request('/users/super-admin/accept', { method: 'POST', body: JSON.stringify({ transferId }) }),
+  cancelSuperAdminTransfer: (transferId: string) =>
+    request('/users/super-admin/cancel', { method: 'POST', body: JSON.stringify({ transferId }) }),
   confirmSuperAdmin: (transferId: string, demotedRole: string, stepUpToken: string) =>
     request('/users/super-admin/confirm', { method: 'POST', body: JSON.stringify({ transferId, demotedRole }) }, stepUpToken),
   listRecoveryRequests: () => request('/users/recovery-requests'),

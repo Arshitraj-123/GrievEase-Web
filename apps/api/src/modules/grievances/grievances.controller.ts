@@ -295,6 +295,16 @@ export class AdminGrievancesController {
     return this.grievancesService.revealIdentity(societyId, id, user, dto);
   }
 
+  @Post(':id/approve-reveal')
+  @Roles('CHAIRMAN', 'GOVERNING_BODY')
+  async approveReveal(
+    @CurrentUser('societyId') societyId: string,
+    @CurrentUser() user: any,
+    @Param('id') id: string
+  ) {
+    return this.grievancesService.approveRevealIdentity(societyId, id, user);
+  }
+
   @Post('on-behalf')
   @Roles('SUPER_ADMIN', 'SECRETARY')
   async createOnBehalf(

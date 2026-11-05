@@ -18,7 +18,7 @@ export const FUNCTIONAL_REQUIREMENTS: RequirementMapping[] = [
   { id: 'FR-PUB-04', priority: 'P2', name: 'Public Contact Inquiry with Proof-of-Work Challenge', portal: 'Public', scenes: ['P04'], routes: ['/contact'] },
 
   // Admin
-  { id: 'FR-ADM-01', priority: 'P1', name: 'First-Run Setup, Bootstrap Token & Mandatory TOTP', portal: 'Admin', scenes: ['A01'], routes: ['/setup'] },
+  { id: 'FR-ADM-01', priority: 'P1', name: 'First-Run Setup, Provisioning & Admin Password Policy', portal: 'Admin', scenes: ['A01'], routes: ['/setup'] },
   { id: 'FR-ADM-02', priority: 'P1', name: 'User Management, Excel Bulk Onboarding & Credential Slips', portal: 'Admin', scenes: ['A02'], routes: ['/admin/directory', '/admin/credentials'] },
   { id: 'FR-ADM-03', priority: 'P1', name: '4-Level Governance Chain, SLA Matrix & Working Hours', portal: 'Admin', scenes: ['A03'], routes: ['/admin/escalation', '/admin/leave'] },
   { id: 'FR-ADM-04', priority: 'P1', name: 'Secretary Inbox, SLA Pause, Vendor Assignment & Resolution', portal: 'Admin', scenes: ['A04'], routes: ['/admin/grievances', '/admin/inbox'] },
@@ -93,7 +93,7 @@ ${rows.join('\n')}
 | Feature / Interface | Exclusion Reason & Architecture Justification |
 | :--- | :--- |
 | **Online Payment Gateway (Razorpay/Stripe/UPI)** | **Strict Architecture Constraint**: Zero third-party runtime dependencies. Maintenance billing is exclusively physical cash collection at the society management office, accompanied by printed digital receipts and immutable SHA-256 ledger entries. |
-| **SMS / OTP Gateway (Twilio/Msg91)** | **Architecture Constraint**: No cellular SMS reliance. Onboarding is handled via printed physical credential slips with activation codes, and two-factor authentication uses offline TOTP authenticator apps. |
+| **SMS / OTP Gateway (Twilio/Msg91)** | **Architecture Constraint**: No cellular SMS reliance. Onboarding is handled via printed physical credential slips with starting passwords, and accounts enforce strong password policies and in-app alerts without third-party services. |
 | **Cloud Email Dispatch (SendGrid/AWS SES)** | **Architecture Constraint**: Offline account recovery using 10 single-use recovery codes and security questions with a 24-hour cooling-off window. |
 | **Third-Party CDN Fonts / Scripts** | **Privacy Constraint**: 100% self-hosted fonts (Inter and Noto Sans Devanagari) to guarantee zero outbound network leaks. |
 

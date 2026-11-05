@@ -52,8 +52,8 @@ function FirstRunSetupContent() {
     e.preventDefault();
     setError(null);
 
-    if (password.length < 12) {
-      setError('Super Admin password must be at least 12 characters.');
+    if (password.length < 14) {
+      setError('Super Admin password must be at least 14 characters.');
       return;
     }
     if (password !== confirmPassword) {
@@ -99,7 +99,7 @@ function FirstRunSetupContent() {
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               {completedData
-                ? 'Save your offline TOTP authenticator key and 10 master backup codes below.'
+                ? 'Your root administrative account is configured. Sign in to access the control panel.'
                 : 'Initialize the root administrator credentials with master token verification.'}
             </CardDescription>
           </CardHeader>
@@ -109,29 +109,19 @@ function FirstRunSetupContent() {
 
             {completedData ? (
               <div className="space-y-4 text-xs">
-                <div className="p-4 bg-teal-50 dark:bg-teal-950/40 rounded-2xl border border-teal-200 dark:border-teal-800 space-y-3">
-                  <div className="flex items-center gap-2 text-teal-900 dark:text-teal-100 font-bold">
-                    <Smartphone className="w-4 h-4 text-teal-600" />
-                    <span>Offline TOTP Secret</span>
+                <div className="p-4 bg-teal-50 dark:bg-teal-950/40 rounded-2xl border border-teal-200 dark:border-teal-800 space-y-2">
+                  <div className="flex items-center gap-2 text-teal-900 dark:text-teal-100 font-bold text-sm">
+                    <ShieldCheck className="w-5 h-5 text-teal-600" />
+                    <span>Root Setup Completed Successfully</span>
                   </div>
-                  <div className="flex items-center gap-2 font-mono text-xs bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 select-all">
-                    <span className="truncate flex-1">{completedData.totpSecret}</span>
-                    <CopyButton textToCopy={completedData.totpSecret} iconOnly />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <RecoveryCodesGrid
-                    codes={completedData.backupCodes || []}
-                    isConfirmed={isBackupConfirmed}
-                    onConfirmChange={setIsBackupConfirmed}
-                  />
+                  <p className="text-slate-600 dark:text-slate-300">
+                    User <strong>{completedData.user?.username}</strong> is now configured as the active Super Administrator.
+                  </p>
                 </div>
 
                 <Button
                   variant="primary"
                   size="lg"
-                  disabled={!isBackupConfirmed}
                   className="w-full text-base font-bold shadow-md shadow-teal-900/10"
                   onClick={() => router.push('/login')}
                   rightIcon={<ArrowRight className="w-5 h-5" />}
@@ -168,11 +158,11 @@ function FirstRunSetupContent() {
                 />
 
                 <PasswordField
-                  label="Master Password (min 12 characters)"
+                  label="Master Password (min 14 characters)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   showStrengthMeter
-                  minStrengthLength={12}
+                  minStrengthLength={14}
                   required
                 />
 

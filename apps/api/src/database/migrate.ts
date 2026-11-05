@@ -43,7 +43,7 @@ function sanitizeMigrationSql(sql: string, installedExtensions: Set<string>): st
   for (const line of lines) {
     const trimmed = line.trim();
     const extMatch = trimmed.match(/^CREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)?["']?([a-zA-Z0-9_\-]+)["']?/i);
-    if (extMatch) {
+    if (extMatch && extMatch[1]) {
       const extName = extMatch[1].toLowerCase();
       if (installedExtensions.has(extName)) {
         console.log(`[MIGRATE] Skipping "${trimmed}" — extension "${extName}" is already installed.`);

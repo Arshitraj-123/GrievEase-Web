@@ -69,8 +69,7 @@ async function emergencyTransfer() {
     if (outgoingAdmin) {
       await client.query(`UPDATE app_user SET role = 'RESIDENT' WHERE id = $1;`, [outgoingAdmin.id]);
       await client.query(`UPDATE device_session SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL;`, [outgoingAdmin.id]);
-      await client.query(`DELETE FROM totp_secret WHERE user_id = $1;`, [outgoingAdmin.id]);
-      console.log(`[INFO] Outgoing Super Admin (${outgoingAdmin.username}) demoted to RESIDENT, sessions revoked, TOTP removed.`);
+      console.log(`[INFO] Outgoing Super Admin (${outgoingAdmin.username}) demoted to RESIDENT, sessions revoked.`);
     }
 
     // Promote new Super Admin
@@ -80,9 +79,8 @@ async function emergencyTransfer() {
       WHERE id = $1;
     `, [targetUser.id]);
 
-    // Revoke target user's existing sessions to enforce fresh login and TOTP enrolment
+    // Revoke target user's existing sessions to enforce fresh login and password update
     await client.query(`UPDATE device_session SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL;`, [targetUser.id]);
-    await client.query(`DELETE FROM totp_secret WHERE user_id = $1;`, [targetUser.id]);
 
     // 3. Append to immutable audit log with hash-chaining
     const societyId = targetUser.society_id;
@@ -143,7 +141,7 @@ async function emergencyTransfer() {
     console.log(`New Super Admin: ${targetUser.fullName} (${targetUser.username}, Member: ${targetUser.memberId})`);
     console.log(`Recorded Witnesses: "${witness1}", "${witness2}"`);
     console.log(`Audit Sequence #${newSeq} Sealed with Hash: ${entryHash}`);
-    console.log('Next login will enforce TOTP enrolment and password update.');
+    console.log('Next login will enforce password update.');
     console.log('========================================================================================\n');
   } catch (err: any) {
     await client.query('ROLLBACK');

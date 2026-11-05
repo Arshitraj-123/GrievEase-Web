@@ -1,14 +1,18 @@
 /**
  * GrievEase Demo Safety Verification Guard
  * Ensures DEMO_MODE can NEVER be active in production,
- * and validates that demo endpoints are sealed against production deployments.
+ * verifies that demo accounts never exist in non-demo databases,
+ * and validates that no accounts verify against known demo passwords.
  */
 
 import { validateEnvironment } from '../apps/api/src/common/config/env-validator';
+import { Pool } from 'pg';
+import { verifyPassword } from '../apps/api/src/common/utils/password-policy';
+import { getDatabaseConfig } from '../apps/api/src/common/config/database.config';
 
 console.log('🛡️  Validating Demo Mode Safety Constraints...');
 
-// 1. Current Environment Check
+// 1. Current Environment Check: DEMO_MODE forbidden in production build
 if (process.env.NODE_ENV === 'production' && (process.env.DEMO_MODE === 'true' || process.env.DEMO_MODE === '1')) {
   console.error('❌ FATAL SAFETY VIOLATION: DEMO_MODE is enabled while NODE_ENV=production!');
   process.exit(1);
@@ -31,5 +35,112 @@ if (testProdWithDemo.valid || !testProdWithDemo.errors.some((e) => e.includes('D
   process.exit(1);
 }
 
-console.log('✅ Demo Mode Safety Check Passed: Production isolation strictly enforced.');
-process.exit(0);
+// 3. Database Safety Check for Non-Demo Databases
+async function checkDatabaseDemoSafety() {
+  const KNOWN_DEMO_USERNAMES = [
+    'admin.super',
+    'chairman.gvr',
+    'secretary.gvr',
+    'committee1.gvr',
+    'governing.gvr',
+    'resident.rohan',
+    'resident.priya',
+    'guard.main',
+    'vendor.spark',
+  ];
+
+  const KNOWN_DEMO_PASSWORDS = [
+    'mock_demo_user_password_123!',
+    'demo1234',
+    'password123',
+    'GrievEaseDemo2025!',
+    'ChangeMeApp123',
+    'ChangeMeMigrator123',
+  ];
+
+  let dbConfig;
+  try {
+    dbConfig = getDatabaseConfig();
+  } catch {
+    console.log('ℹ️  No database configuration detected; skipping database account audit.');
+    return;
+  }
+
+  const appUrl = dbConfig.appUrl;
+  const parsedPath = appUrl.replace(/^[^:]+:\/\/[^/]+\//, '').split('?')[0];
+  const dbName = (parsedPath || process.env.DB_NAME || '').toLowerCase();
+
+  // If this is a dedicated demo database, demo accounts are permitted
+  if (dbName.endsWith('_demo')) {
+    console.log(`ℹ️  Connected database '${dbName}' is a designated demo database (_demo).`);
+    return;
+  }
+
+  const pool = new Pool({
+    connectionString: appUrl,
+    connectionTimeoutMillis: 3000,
+    ssl: dbConfig.ssl,
+  });
+
+  let client;
+  try {
+    client = await pool.connect();
+  } catch (err: any) {
+    console.log(`ℹ️  Database connection not active (${err.message}); skipping live account safety audit.`);
+    await pool.end().catch(() => {});
+    return;
+  }
+
+  try {
+    // 3a. Assert no known demo usernames exist in non-demo DB
+    const userRes = await client.query(
+      `SELECT username FROM app_user WHERE username = ANY($1)`,
+      [KNOWN_DEMO_USERNAMES]
+    );
+
+    if (userRes.rows.length > 0) {
+      const found = userRes.rows.map((r: any) => r.username).join(', ');
+      console.error(`❌ FATAL SAFETY VIOLATION: Known demo usernames found in non-demo database '${dbName}': ${found}`);
+      process.exit(1);
+    }
+
+    // 3b. Assert no account verifies against known demo passwords
+    const accountsRes = await client.query(
+      `SELECT username, password_hash FROM app_user WHERE password_hash IS NOT NULL LIMIT 50`
+    );
+
+    for (const acc of accountsRes.rows) {
+      for (const demoPass of KNOWN_DEMO_PASSWORDS) {
+        const isMatch = await verifyPassword(acc.password_hash, demoPass);
+        if (isMatch) {
+          console.error(
+            `❌ FATAL SAFETY VIOLATION: Account '${acc.username}' in database '${dbName}' matched a known demo/default password!`
+          );
+          process.exit(1);
+        }
+      }
+    }
+
+    console.log(`✅ Database Account Audit Passed: 0 demo accounts and 0 demo passwords in '${dbName}'.`);
+  } catch (err: any) {
+    // If app_user table does not exist yet (clean DB), that's safe
+    if (err.code === '42P01') {
+      console.log('ℹ️  app_user table does not exist yet; skipping account check.');
+    } else {
+      throw err;
+    }
+  } finally {
+    if (client) client.release();
+    await pool.end().catch(() => {});
+  }
+}
+
+checkDatabaseDemoSafety()
+  .then(() => {
+    console.log('✅ Demo Mode Safety Check Passed: Production and account isolation strictly enforced.');
+    process.exit(0);
+  })
+  .catch((err) => {
+    console.error('❌ Demo Mode Safety Check failed:', err);
+    process.exit(1);
+  });

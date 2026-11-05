@@ -40,14 +40,18 @@ function SetInitialPasswordContent() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const minLength = isAdmin ? 12 : 10;
+  const minLength = isAdmin ? 14 : 10;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
     if (password.length < minLength) {
-      setError(`Password must be at least ${minLength} characters long.`);
+      setError(
+        isAdmin
+          ? 'Admin password must be at least 14 characters long.'
+          : 'Password must be at least 10 characters long.'
+      );
       return;
     }
     if (password !== confirmPassword) {
@@ -64,7 +68,7 @@ function SetInitialPasswordContent() {
       });
 
       if (isAdmin) {
-        router.push(`/activate/totp?token=${encodeURIComponent(token)}`);
+        router.push('/login?activated=true');
       } else {
         router.push(`/activate/recovery?token=${encodeURIComponent(token)}`);
       }

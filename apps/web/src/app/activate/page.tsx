@@ -80,7 +80,7 @@ function ActivateContent() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  // Step 4: Recovery (Resident) / TOTP (Admin)
+  // Step 4: Recovery (Resident)
   const [securityQuestions, setSecurityQuestions] = useState([
     { ordinal: 1, questionText: '', answer: '' },
     { ordinal: 2, questionText: '', answer: '' },
@@ -88,16 +88,6 @@ function ActivateContent() {
   ]);
   const [issuedRecoveryCodes, setIssuedRecoveryCodes] = useState<string[] | null>(null);
   const [isCodesConfirmed, setIsCodesConfirmed] = useState(false);
-
-  // Admin TOTP state
-  const [totpData, setTotpData] = useState<{
-    totpToken: string;
-    secret: string;
-    qrCode: string;
-    backupCodes: string[];
-  } | null>(null);
-  const [totpVerifyCode, setTotpVerifyCode] = useState('');
-  const [isTotpBackupConfirmed, setIsTotpBackupConfirmed] = useState(false);
 
   // Status & Error handling
   const [error, setError] = useState<string | null>(null);
@@ -170,9 +160,13 @@ function ActivateContent() {
     e.preventDefault();
     setError(null);
 
-    const minLen = isAdmin ? 12 : 10;
+    const minLen = isAdmin ? 14 : 10;
     if (password.length < minLen) {
-      setError(`Password must be at least ${minLen} characters.`);
+      setError(
+        isAdmin
+          ? 'Admin password must be at least 14 characters.'
+          : `Password must be at least ${minLen} characters.`
+      );
       return;
     }
     if (password !== confirmPassword) {
@@ -188,16 +182,12 @@ function ActivateContent() {
         confirmPassword,
       });
 
-      // If Admin: enrol TOTP; If Resident: proceed to recovery safety net
+      // If Admin: activation is complete (no TOTP, no recovery questions); If Resident: proceed to recovery safety net
       if (isAdmin) {
-        try {
-          const totpRes = await api.enrolTotp(activationToken);
-          setTotpData(totpRes);
-        } catch {
-          // Handled on step 4
-        }
+        setCurrentStep(5);
+      } else {
+        setCurrentStep(4);
       }
-      setCurrentStep(4);
     } catch (err: any) {
       setError(err.message || 'Failed to set password. Your session may have expired.');
     } finally {
@@ -241,31 +231,6 @@ function ActivateContent() {
     }
   };
 
-  // Step 4 (Admin): Verify TOTP code
-  const handleVerifyTotp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!totpData) return;
-    setError(null);
-
-    if (totpVerifyCode.trim().length !== 6) {
-      setError('Please enter the 6-digit code from your authenticator app.');
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      await api.confirmTotp({
-        totpToken: totpData.totpToken,
-        code: totpVerifyCode.trim(),
-      });
-      setCurrentStep(5);
-    } catch (err: any) {
-      setError(err.message || 'Invalid 6-digit code. Please verify your authenticator time sync.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   return (
     <AuthLayout
       LinkComponent={Link}
@@ -303,7 +268,7 @@ function ActivateContent() {
               {currentStep === 1 && t.auth.activationTitle}
               {currentStep === 2 && t.auth.verifyIdentityTitle}
               {currentStep === 3 && t.auth.passwordStepTitle}
-              {currentStep === 4 && (isAdmin ? 'Authenticator Setup (TOTP)' : 'Recovery Safety Net')}
+              {currentStep === 4 && 'Recovery Safety Net'}
               {currentStep === 5 && t.auth.allSetTitle}
             </CardTitle>
 
@@ -311,10 +276,7 @@ function ActivateContent() {
               {currentStep === 1 && t.auth.activationSubtitle}
               {currentStep === 2 && t.auth.verifyIdentityExplanation}
               {currentStep === 3 && t.auth.passwordStepSubtitle}
-              {currentStep === 4 &&
-                (isAdmin
-                  ? 'Administrative roles require an offline authenticator app (TOTP) and backup codes.'
-                  : t.auth.recoveryQuestionsSubtitle)}
+              {currentStep === 4 && t.auth.recoveryQuestionsSubtitle}
               {currentStep === 5 && t.auth.allSetSubtitle}
             </CardDescription>
           </CardHeader>
@@ -484,184 +446,101 @@ function ActivateContent() {
             )}
 
             {/* ============================================================ */}
-            {/* STEP 4: Recovery Safety Net (Resident) OR TOTP (Admin)       */}
+            {/* STEP 4: Recovery Safety Net (Resident / Non-Admin)          */}
             {/* ============================================================ */}
             {currentStep === 4 && (
               <div>
-                {!isAdmin ? (
-                  // Resident Flow: Recovery Codes OR Security Questions
-                  issuedRecoveryCodes ? (
-                    // Display Recovery Codes with download/copy/print actions
-                    <div className="space-y-4">
-                      <RecoveryCodesGrid
-                        codes={issuedRecoveryCodes}
-                        isConfirmed={isCodesConfirmed}
-                        onConfirmChange={setIsCodesConfirmed}
-                      />
+                {issuedRecoveryCodes ? (
+                  // Display Recovery Codes with download/copy/print actions
+                  <div className="space-y-4">
+                    <RecoveryCodesGrid
+                      codes={issuedRecoveryCodes}
+                      isConfirmed={isCodesConfirmed}
+                      onConfirmChange={setIsCodesConfirmed}
+                    />
 
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="lg"
+                      disabled={!isCodesConfirmed}
+                      onClick={() => setCurrentStep(5)}
+                      className="w-full text-base font-bold shadow-md shadow-teal-900/10"
+                      rightIcon={<ArrowRight className="w-5 h-5" />}
+                    >
+                      Continue to Portal
+                    </Button>
+                  </div>
+                ) : (
+                  // Security Questions Form
+                  <form onSubmit={handleSaveQuestions} className="space-y-4">
+                    <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
+                      <span className="font-semibold block mb-0.5">Gentle Security Guidance:</span>
+                      {t.auth.securityQuestionsNotice}
+                    </div>
+
+                    {securityQuestions.map((q, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                            Security Question #{idx + 1}
+                          </span>
+                          <span className="text-[10px] text-slate-500">Min 10 chars</span>
+                        </div>
+
+                        <TextField
+                          placeholder={EXAMPLE_QUESTIONS[idx] || 'Enter your custom question'}
+                          value={q.questionText}
+                          onChange={(e) => {
+                            const updated = [...securityQuestions];
+                            if (updated[idx]) {
+                              updated[idx].questionText = e.target.value;
+                              setSecurityQuestions(updated);
+                            }
+                          }}
+                          required
+                        />
+
+                        <TextField
+                          placeholder="Your secret answer (min 6 letters/numbers)"
+                          value={q.answer}
+                          onChange={(e) => {
+                            const updated = [...securityQuestions];
+                            if (updated[idx]) {
+                              updated[idx].answer = e.target.value;
+                              setSecurityQuestions(updated);
+                            }
+                          }}
+                          required
+                        />
+                      </div>
+                    ))}
+
+                    <div className="flex items-center gap-3 pt-2">
                       <Button
                         type="button"
+                        variant="outline"
+                        size="lg"
+                        onClick={() => setCurrentStep(3)}
+                        leftIcon={<ArrowLeft className="w-4 h-4" />}
+                      >
+                        Back
+                      </Button>
+                      <Button
+                        type="submit"
                         variant="primary"
                         size="lg"
-                        disabled={!isCodesConfirmed}
-                        onClick={() => setCurrentStep(5)}
-                        className="w-full text-base font-bold shadow-md shadow-teal-900/10"
+                        className="flex-1 text-base font-bold shadow-md shadow-teal-900/10"
+                        isLoading={isLoading}
                         rightIcon={<ArrowRight className="w-5 h-5" />}
                       >
-                        Continue to Portal
+                        Save Questions &amp; View Codes
                       </Button>
                     </div>
-                  ) : (
-                    // Security Questions Form
-                    <form onSubmit={handleSaveQuestions} className="space-y-4">
-                      <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
-                        <span className="font-semibold block mb-0.5">Gentle Security Guidance:</span>
-                        {t.auth.securityQuestionsNotice}
-                      </div>
-
-                      {securityQuestions.map((q, idx) => (
-                        <div
-                          key={idx}
-                          className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2.5"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                              Security Question #{idx + 1}
-                            </span>
-                            <span className="text-[10px] text-slate-500">Min 10 chars</span>
-                          </div>
-
-                          <TextField
-                            placeholder={EXAMPLE_QUESTIONS[idx] || 'Enter your custom question'}
-                            value={q.questionText}
-                            onChange={(e) => {
-                              const updated = [...securityQuestions];
-                              if (updated[idx]) {
-                                updated[idx].questionText = e.target.value;
-                                setSecurityQuestions(updated);
-                              }
-                            }}
-                            required
-                          />
-
-                          <TextField
-                            placeholder="Your secret answer (min 6 letters/numbers)"
-                            value={q.answer}
-                            onChange={(e) => {
-                              const updated = [...securityQuestions];
-                              if (updated[idx]) {
-                                updated[idx].answer = e.target.value;
-                                setSecurityQuestions(updated);
-                              }
-                            }}
-                            required
-                          />
-                        </div>
-                      ))}
-
-                      <div className="flex items-center gap-3 pt-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="lg"
-                          onClick={() => setCurrentStep(3)}
-                          leftIcon={<ArrowLeft className="w-4 h-4" />}
-                        >
-                          Back
-                        </Button>
-                        <Button
-                          type="submit"
-                          variant="primary"
-                          size="lg"
-                          className="flex-1 text-base font-bold shadow-md shadow-teal-900/10"
-                          isLoading={isLoading}
-                          rightIcon={<ArrowRight className="w-5 h-5" />}
-                        >
-                          Save Questions &amp; View Codes
-                        </Button>
-                      </div>
-                    </form>
-                  )
-                ) : (
-                  // Admin Flow: TOTP Authenticator Enrolment
-                  <div className="space-y-4">
-                    {totpData ? (
-                      <form onSubmit={handleVerifyTotp} className="space-y-4">
-                        <div className="flex flex-col sm:flex-row items-center gap-4 p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700">
-                          <div className="p-2 bg-white rounded-xl shadow-xs shrink-0">
-                            <img src={totpData.qrCode} alt="TOTP QR Code" className="w-32 h-32" />
-                          </div>
-                          <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
-                            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                              <Smartphone className="w-4 h-4 text-teal-600" />
-                              <span>Scan with Authenticator App</span>
-                            </div>
-                            <p>Use Google Authenticator, Microsoft Authenticator, or Bitwarden on your mobile phone.</p>
-                            <div>
-                              <span className="text-[10px] uppercase text-slate-400 font-bold block mb-1">
-                                Or enter secret manually:
-                              </span>
-                              <div className="flex items-center gap-2 font-mono text-[11px] bg-slate-200 dark:bg-slate-700 p-1.5 rounded-lg select-all text-slate-900 dark:text-slate-100">
-                                <span className="truncate">{totpData.secret}</span>
-                                <CopyButton textToCopy={totpData.secret} iconOnly />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 6-Digit Code Verification */}
-                        <div className="space-y-1.5">
-                          <CodeInput
-                            length={6}
-                            label="Enter 6-Digit Authenticator Code"
-                            value={totpVerifyCode}
-                            onChange={(c) => setTotpVerifyCode(c)}
-                            allowAlpha={false}
-                            autoFocus
-                          />
-                        </div>
-
-                        {/* Backup Codes Display */}
-                        {totpData.backupCodes && (
-                          <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
-                            <RecoveryCodesGrid
-                              codes={totpData.backupCodes}
-                              isConfirmed={isTotpBackupConfirmed}
-                              onConfirmChange={setIsTotpBackupConfirmed}
-                            />
-                          </div>
-                        )}
-
-                        <div className="flex items-center gap-3 pt-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="lg"
-                            onClick={() => setCurrentStep(3)}
-                            leftIcon={<ArrowLeft className="w-4 h-4" />}
-                          >
-                            Back
-                          </Button>
-                          <Button
-                            type="submit"
-                            variant="primary"
-                            size="lg"
-                            disabled={!isTotpBackupConfirmed}
-                            className="flex-1 text-base font-bold shadow-md shadow-teal-900/10"
-                            isLoading={isLoading}
-                            rightIcon={<ArrowRight className="w-5 h-5" />}
-                          >
-                            Confirm Authenticator
-                          </Button>
-                        </div>
-                      </form>
-                    ) : (
-                      <div className="text-center py-6 space-y-3">
-                        <div className="w-6 h-6 border-2 border-teal-600 border-t-transparent rounded-full animate-spin mx-auto" />
-                        <p className="text-xs text-slate-500">Initializing authenticator security vault...</p>
-                      </div>
-                    )}
-                  </div>
+                  </form>
                 )}
               </div>
             )}

@@ -58,42 +58,28 @@ export async function verifySecurityAnswer(hash: string, answer: string): Promis
   }
 }
 
-// AES-256-GCM for TOTP Secret Encryption
-export function encryptTotpSecret(secret: string): string {
-  const rawKey = process.env.ENCRYPTION_KEY || '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
-  const key = Buffer.from(rawKey.slice(0, 64), 'hex');
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+export function generateSecureStartingPassword(length: number = 14): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const special = '!@#$%^&*()_+~';
+  const all = upper + lower + digits + special;
 
-  let encrypted = cipher.update(secret, 'utf8', 'hex');
-  encrypted += cipher.final('hex');
-  const authTag = cipher.getAuthTag().toString('hex');
+  let pwd = '';
+  pwd += upper[crypto.randomInt(upper.length)];
+  pwd += lower[crypto.randomInt(lower.length)];
+  pwd += digits[crypto.randomInt(digits.length)];
+  pwd += special[crypto.randomInt(special.length)];
 
-  // Return iv:authTag:encrypted
-  return `${iv.toString('hex')}:${authTag}:${encrypted}`;
-}
-
-export function decryptTotpSecret(encryptedPayload: string): string {
-  const parts = encryptedPayload.split(':');
-  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
-    throw new Error('Invalid encrypted TOTP secret format');
+  for (let i = 4; i < length; i++) {
+    pwd += all[crypto.randomInt(all.length)];
   }
 
-  const ivHex = parts[0];
-  const authTagHex = parts[1];
-  const encryptedHex = parts[2];
-
-  const rawKey = process.env.ENCRYPTION_KEY || '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
-  const key = Buffer.from(rawKey.slice(0, 64), 'hex');
-  const iv = Buffer.from(ivHex, 'hex');
-  const authTag = Buffer.from(authTagHex, 'hex');
-
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAuthTag(authTag);
-
-  let decrypted = decipher.update(encryptedHex, 'hex', 'utf8');
-  decrypted += decipher.final('utf8');
-  return decrypted;
+  // Shuffle
+  return pwd
+    .split('')
+    .sort(() => crypto.randomInt(3) - 1)
+    .join('');
 }
 
 export function generateActivationCode(): string {

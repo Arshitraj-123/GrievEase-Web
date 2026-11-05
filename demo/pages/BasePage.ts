@@ -1,7 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import path from 'path';
 import fs from 'fs';
-import { authenticator } from 'otplib';
 
 export class BasePage {
   constructor(public page: Page, public lang: 'en' | 'hi' = 'en') {}
@@ -102,21 +101,13 @@ export class BasePage {
     }
   }
 
-  async login(username: string, password: string, totpSecret?: string) {
+  async login(username: string, password: string) {
     await this.page.goto('/login');
     await this.page.waitForLoadState('domcontentloaded');
 
     await this.humanType('input[name="username"], input[id="username"]', username);
     await this.humanType('input[name="password"], input[id="password"]', password);
     await this.humanClick('button[type="submit"]');
-
-    // Handle 2FA TOTP prompt if required (Admins)
-    const totpInput = this.page.locator('input[name="totpCode"], input[placeholder*="authenticator"]');
-    if (await totpInput.isVisible({ timeout: 2500 }).catch(() => false)) {
-      const code = totpSecret ? authenticator.generate(totpSecret) : '123456';
-      await this.humanType('input[name="totpCode"]', code);
-      await this.humanClick('button[type="submit"]');
-    }
 
     await this.page.waitForTimeout(600);
   }

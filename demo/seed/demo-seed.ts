@@ -33,16 +33,20 @@ export async function runDemoSeed() {
     throw new Error('FATAL: Refusing to run demo seed when NODE_ENV=production!');
   }
 
-  process.env.DEMO_MODE = 'true';
-  process.env.ALLOW_DEMO_SEED_ON_DEV = 'true';
+  if (process.env.DEMO_MODE !== 'true') {
+    throw new Error('FATAL: Demo seed refused. DEMO_MODE=true is strictly required.');
+  }
 
-  const isDemo = process.env.DEMO_MODE === 'true';
   const dbUrl = process.env.DATABASE_URL || '';
-  const isDemoDb = dbUrl.includes('_demo') || process.env.ALLOW_DEMO_SEED_ON_DEV === 'true';
+  const parsedPath = dbUrl.replace(/^[^:]+:\/\/[^/]+\//, '').split('?')[0];
+  const dbName = (parsedPath || process.env.DB_NAME || '').toLowerCase();
+  const isLocalHost = dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1');
 
-  if (!isDemo || !isDemoDb) {
+  const isAllowedDb = dbName.endsWith('_demo') || (dbName.endsWith('_dev') && isLocalHost);
+
+  if (!isAllowedDb) {
     throw new Error(
-      `FATAL: Demo seed refused. Requires DEMO_MODE=true and database name ending with '_demo' (or ALLOW_DEMO_SEED_ON_DEV=true). Current DB: ${dbUrl}`
+      `FATAL: Demo seed refused. Database name must end with '_demo' or '_dev' (on localhost). Current DB: '${dbName}'`
     );
   }
 

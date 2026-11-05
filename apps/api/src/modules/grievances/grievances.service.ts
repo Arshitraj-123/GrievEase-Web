@@ -1167,6 +1167,59 @@ export class GrievancesService {
       throw new BadRequestException('Legal justification must be at least 30 characters.');
     }
 
+    const dualApproval = process.env.IDENTITY_REVEAL_DUAL_APPROVAL !== 'false';
+
+    if (dualApproval) {
+      // Check if this reveal has already been approved by a second approver
+      const existingApproval = await pool.query(
+        `SELECT id, approved_by FROM identity_reveal
+         WHERE grievance_id = $1 AND society_id = $2 AND approved_by IS NOT NULL;`,
+        [grievanceId, societyId]
+      );
+
+      if (existingApproval.rows.length === 0) {
+        // Check if there is already a pending request
+        const pendingRes = await pool.query(
+          `SELECT id, revealed_by FROM identity_reveal
+           WHERE grievance_id = $1 AND society_id = $2 AND approved_by IS NULL;`,
+          [grievanceId, societyId]
+        );
+
+        if (pendingRes.rows.length === 0) {
+          // Record pending request
+          await pool.query(
+            `INSERT INTO identity_reveal (society_id, grievance_id, revealed_by, reason)
+             VALUES ($1, $2, $3, $4);`,
+            [societyId, grievanceId, user.userId, dto.reason.trim()]
+          );
+
+          // Alert Chairman & Governing Body
+          const leadersRes = await pool.query(
+            `SELECT id FROM app_user
+             WHERE society_id = $1 AND role IN ('GOVERNING_BODY', 'CHAIRMAN') AND status = 'ACTIVE';`,
+            [societyId]
+          );
+
+          for (const leader of leadersRes.rows) {
+            await this.notificationsService.send({
+              societyId,
+              userId: leader.id,
+              title: '🚨 IDENTITY REVEAL REQUEST PENDING APPROVAL',
+              message: `Super Admin initiated identity reveal for grievance ${grievanceId}. Dual approval required before decryption.`,
+              type: 'ALERT',
+              link: `/admin/audit`,
+            });
+          }
+        }
+
+        return {
+          success: false,
+          pendingApproval: true,
+          message: 'Identity reveal requested. Requires approval from a second approver (Chairman or Governing Body member, never initiator) before decryption.',
+        };
+      }
+    }
+
     // 1. Fetch encrypted identity
     const anonRes = await pool.query(
       `SELECT encrypted_submitter FROM anonymous_identity
@@ -1181,12 +1234,14 @@ export class GrievancesService {
     const anonKey = this.getAnonEncryptionKey();
     const decrypted = decryptSubmitter(anonRes.rows[0].encrypted_submitter, anonKey);
 
-    // 2. Insert into identity_reveal table
-    await pool.query(
-      `INSERT INTO identity_reveal (society_id, grievance_id, revealed_by, reason)
-       VALUES ($1, $2, $3, $4);`,
-      [societyId, grievanceId, user.userId, dto.reason.trim()]
-    );
+    // 2. Insert into identity_reveal table if dualApproval was false
+    if (!dualApproval) {
+      await pool.query(
+        `INSERT INTO identity_reveal (society_id, grievance_id, revealed_by, reason)
+         VALUES ($1, $2, $3, $4);`,
+        [societyId, grievanceId, user.userId, dto.reason.trim()]
+      );
+    }
 
     // 3. Cryptographic audit log (NEVER log decrypted values)
     await this.auditService.append({
@@ -1223,6 +1278,52 @@ export class GrievancesService {
     return {
       success: true,
       identity: decrypted,
+    };
+  }
+
+  async approveRevealIdentity(societyId: string, grievanceId: string, user: any) {
+    if (user.role !== 'CHAIRMAN' && user.role !== 'GOVERNING_BODY') {
+      throw new ForbiddenException('Only the Chairman or Governing Body can approve an identity reveal.');
+    }
+
+    const pendingRes = await pool.query(
+      `SELECT id, revealed_by, reason FROM identity_reveal
+       WHERE grievance_id = $1 AND society_id = $2 AND approved_by IS NULL
+       ORDER BY created_at DESC LIMIT 1;`,
+      [grievanceId, societyId]
+    );
+
+    if (pendingRes.rows.length === 0) {
+      throw new NotFoundException('No pending identity reveal request found for this grievance.');
+    }
+
+    const pending = pendingRes.rows[0];
+    if (pending.revealed_by === user.userId) {
+      throw new ForbiddenException('The initiator of the reveal request cannot act as the second approver.');
+    }
+
+    await pool.query(
+      `UPDATE identity_reveal SET approved_by = $1, approved_notice_sent_at = NOW() WHERE id = $2;`,
+      [user.userId, pending.id]
+    );
+
+    await this.auditService.append({
+      societyId,
+      actorId: user.userId,
+      actorRole: user.role,
+      action: 'IDENTITY_REVEAL_APPROVED',
+      entityType: 'grievance',
+      entityId: grievanceId,
+      after: {
+        revealId: pending.id,
+        approvedBy: user.userId,
+        approverRole: user.role,
+      },
+    });
+
+    return {
+      success: true,
+      message: 'Identity reveal request approved. Super Admin may now execute final reveal.',
     };
   }
 

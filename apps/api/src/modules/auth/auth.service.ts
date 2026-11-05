@@ -7,8 +7,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
-import { authenticator } from 'otplib';
-import * as QRCode from 'qrcode';
 import crypto from 'crypto';
 import { pool } from '../../database/db';
 import {
@@ -18,8 +16,6 @@ import {
   needsRehash,
 } from '../../common/utils/password-policy';
 import {
-  encryptTotpSecret,
-  decryptTotpSecret,
   generateRecoveryCodes,
   validateSecurityAnswer,
   hashSecurityAnswer,
@@ -29,7 +25,7 @@ import {
 } from '../../common/utils/security-crypto';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { Role, isAdminRole } from '@grievease/contracts';
+import { Role, isAdminRole, FirstLoginDto, ChangePasswordDto } from '@grievease/contracts';
 
 interface ChallengeItem {
   nonce: string;
@@ -228,33 +224,34 @@ export class AuthService {
         }
       }
 
-      // Check if Admin Role: Mandatory TOTP
-      if (isAdminRole(user.role as Role)) {
-        const totpRes = await client.query(`SELECT id, encrypted_secret FROM totp_secret WHERE user_id = $1;`, [user.id]);
+      // Detect new device / IP login for Super Admin -> Alert Chairman & Governing Body
+      if (user.role === 'SUPER_ADMIN') {
+        const prevSession = await client.query(`
+          SELECT id FROM device_session
+          WHERE user_id = $1 AND (user_agent = $2 OR ip = $3)
+          LIMIT 1;
+        `, [user.id, userAgent, ip]);
 
-        const tempToken = jwt.sign(
-          { userId: user.id, role: user.role, societyId: user.society_id, username: user.username, type: '2FA_TEMP' },
-          this.getJwtSecret(),
-          { expiresIn: '5m' }
-        );
-
-        if (totpRes.rows.length === 0) {
-          // Admin has not enrolled TOTP yet -> Return temp token for setup
-          return {
-            require2faSetup: true,
-            tempToken,
-            user: { id: user.id, role: user.role, username: user.username },
-          };
+        if (prevSession.rows.length === 0) {
+          const alertMsg = `Super Admin '${user.username}' logged in from a new device/IP (${ip}, ${userAgent.substring(0, 50)}).`;
+          await this.notificationsService.send({
+            societyId: user.society_id,
+            targetRole: 'CHAIRMAN',
+            title: '🚨 SUPER ADMIN NEW-DEVICE LOGIN',
+            message: alertMsg,
+            type: 'ALERT',
+          });
+          await this.notificationsService.send({
+            societyId: user.society_id,
+            targetRole: 'GOVERNING_BODY',
+            title: '🚨 SUPER ADMIN NEW-DEVICE LOGIN',
+            message: alertMsg,
+            type: 'ALERT',
+          });
         }
-
-        return {
-          require2fa: true,
-          tempToken,
-          user: { id: user.id, role: user.role, username: user.username },
-        };
       }
 
-      // Non-Admin: Issue full session
+      // Issue full session
       const session = await this.createSession(user, ip, userAgent);
 
       await this.auditService.append({
@@ -405,11 +402,14 @@ export class AuthService {
         throw new UnauthorizedException('Token reuse detected. All sessions terminated for security.');
       }
 
-      // Check Inactivity (>15 minutes)
+      // Check Inactivity (>30 minutes for admin, >60 minutes for others)
       const lastSeen = new Date(session.last_seen_at).getTime();
-      if (Date.now() - lastSeen > 15 * 60 * 1000) {
+      const maxInactivityMs = isAdminRole(session.role as Role) ? 30 * 60 * 1000 : 60 * 60 * 1000;
+      if (Date.now() - lastSeen > maxInactivityMs) {
         await client.query(`UPDATE device_session SET revoked_at = NOW() WHERE id = $1;`, [session.id]);
-        throw new UnauthorizedException('Session expired due to 15-minute inactivity');
+        throw new UnauthorizedException(
+          `Session expired due to ${isAdminRole(session.role as Role) ? '30-minute' : 'inactivity'} timeout`
+        );
       }
 
       // Rotate Refresh Token
@@ -444,202 +444,7 @@ export class AuthService {
   }
 
   // ==========================================
-  // 4. 2FA (TOTP) ENROLMENT & VERIFICATION
-  // ==========================================
-  async enrolTotp(tempToken: string) {
-    const decoded = this.verifyTempToken(tempToken);
-    const secret = authenticator.generateSecret();
-    const otpAuthUrl = authenticator.keyuri(decoded.username, 'GrievEase', secret);
-    const qrCodeDataUrl = await QRCode.toDataURL(otpAuthUrl);
-
-    // Generate 10 backup codes
-    const plainBackupCodes = generateRecoveryCodes(10);
-    const backupCodeHashes = plainBackupCodes.map((c) => sha256Hex(c.replace('-', '')));
-
-    const encryptedSecret = encryptTotpSecret(secret);
-
-    return {
-      totpToken: jwt.sign(
-        { userId: decoded.userId, encryptedSecret, backupCodeHashes, type: 'TOTP_ENROL' },
-        this.getJwtSecret(),
-        { expiresIn: '15m' }
-      ),
-      secret,
-      qrCode: qrCodeDataUrl,
-      backupCodes: plainBackupCodes,
-    };
-  }
-
-  async confirmTotpEnrolment(dto: { totpToken: string; code: string }, ip: string, userAgent: string) {
-    let decoded: any;
-    try {
-      decoded = jwt.verify(dto.totpToken, this.getJwtSecret());
-    } catch {
-      throw new BadRequestException('TOTP setup session expired. Please start over.');
-    }
-
-    if (decoded.type !== 'TOTP_ENROL') {
-      throw new BadRequestException('Invalid token type');
-    }
-
-    const decryptedSecret = decryptTotpSecret(decoded.encryptedSecret);
-    const isValid = authenticator.check(dto.code, decryptedSecret);
-
-    if (!isValid) {
-      throw new BadRequestException('Invalid TOTP code. Please check your authenticator clock.');
-    }
-
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
-
-      // Store TOTP Secret
-      await client.query(`
-        INSERT INTO totp_secret (user_id, encrypted_secret, enabled_at)
-        VALUES ($1, $2, NOW())
-        ON CONFLICT (user_id) DO UPDATE SET encrypted_secret = EXCLUDED.encrypted_secret, enabled_at = NOW();
-      `, [decoded.userId, decoded.encryptedSecret]);
-
-      // Store Backup Codes
-      await client.query(`DELETE FROM totp_backup_code WHERE user_id = $1;`, [decoded.userId]);
-      for (const hash of decoded.backupCodeHashes) {
-        await client.query(`
-          INSERT INTO totp_backup_code (user_id, code_hash) VALUES ($1, $2);
-        `, [decoded.userId, hash]);
-      }
-
-      // Activate user if invited
-      const userRes = await client.query(`
-        UPDATE app_user SET status = 'ACTIVE' WHERE id = $1
-        RETURNING *;
-      `, [decoded.userId]);
-
-      const user = userRes.rows[0];
-      const session = await this.createSession(user, ip, userAgent);
-
-      await this.auditService.append({
-        societyId: user.society_id,
-        actorId: user.id,
-        actorRole: user.role,
-        action: 'TOTP_ENROLLED',
-        entityType: 'app_user',
-        entityId: user.id,
-        ip,
-        device: userAgent,
-      });
-
-      await client.query('COMMIT');
-
-      return {
-        success: true,
-        accessToken: session.accessToken,
-        refreshToken: session.refreshToken,
-        user: {
-          id: user.id,
-          username: user.username,
-          fullName: user.full_name,
-          role: user.role,
-        },
-      };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
-
-  async verify2fa(dto: { tempToken: string; code: string }, ip: string, userAgent: string) {
-    const decoded = this.verifyTempToken(dto.tempToken);
-
-    const client = await pool.connect();
-    try {
-      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
-
-      const totpRes = await client.query(`SELECT encrypted_secret FROM totp_secret WHERE user_id = $1;`, [decoded.userId]);
-      if (totpRes.rows.length === 0) {
-        throw new BadRequestException('TOTP is not configured for this account');
-      }
-
-      const decrypted = decryptTotpSecret(totpRes.rows[0].encrypted_secret);
-      let isValid = authenticator.check(dto.code, decrypted);
-
-      // If TOTP check fails, check backup codes
-      if (!isValid) {
-        const cleanCode = dto.code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-        const codeHash = sha256Hex(cleanCode);
-
-        const backupRes = await client.query(`
-          SELECT id FROM totp_backup_code
-          WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL;
-        `, [decoded.userId, codeHash]);
-
-        if (backupRes.rows.length > 0) {
-          isValid = true;
-          await client.query(`UPDATE totp_backup_code SET used_at = NOW() WHERE id = $1;`, [backupRes.rows[0].id]);
-
-          await this.auditService.append({
-            societyId: decoded.societyId,
-            actorId: decoded.userId,
-            actorRole: decoded.role,
-            action: 'TOTP_BACKUP_CODE_USED',
-            entityType: 'totp_backup_code',
-            entityId: backupRes.rows[0].id,
-            ip,
-            device: userAgent,
-          });
-        }
-      }
-
-      if (!isValid) {
-        throw new UnauthorizedException('Invalid 2FA code or backup code');
-      }
-
-      const userRes = await client.query(`SELECT * FROM app_user WHERE id = $1;`, [decoded.userId]);
-      const user = userRes.rows[0];
-      const session = await this.createSession(user, ip, userAgent);
-
-      await this.auditService.append({
-        societyId: user.society_id,
-        actorId: user.id,
-        actorRole: user.role,
-        action: 'LOGIN_2FA_SUCCESS',
-        entityType: 'app_user',
-        entityId: user.id,
-        ip,
-        device: userAgent,
-      });
-
-      return {
-        success: true,
-        accessToken: session.accessToken,
-        refreshToken: session.refreshToken,
-        user: {
-          id: user.id,
-          username: user.username,
-          fullName: user.full_name,
-          role: user.role,
-          memberId: user.member_id,
-        },
-      };
-    } finally {
-      client.release();
-    }
-  }
-
-  private verifyTempToken(token: string): any {
-    try {
-      const decoded = jwt.verify(token, this.getJwtSecret()) as any;
-      if (decoded.type !== '2FA_TEMP') throw new Error();
-      return decoded;
-    } catch {
-      throw new UnauthorizedException('Invalid or expired 2FA session');
-    }
-  }
-
-  // ==========================================
-  // 5. STEP-UP ELEVATED CLAIM (5 MINUTES)
+  // 4. STEP-UP ELEVATED CLAIM (5 MINUTES)
   // ==========================================
   async stepUp(userId: string, dto: { password: string; totpCode?: string }) {
     const client = await pool.connect();
@@ -653,17 +458,6 @@ export class AuthService {
       const passOk = await verifyPassword(user.password_hash, dto.password);
       if (!passOk) throw new UnauthorizedException('Invalid password for step-up verification');
 
-      if (isAdminRole(user.role as Role)) {
-        if (!dto.totpCode) throw new BadRequestException('TOTP code required for administrative step-up');
-
-        const totpRes = await client.query(`SELECT encrypted_secret FROM totp_secret WHERE user_id = $1;`, [user.id]);
-        if (totpRes.rows.length === 0) throw new BadRequestException('TOTP not configured');
-
-        const secret = decryptTotpSecret(totpRes.rows[0].encrypted_secret);
-        const validTotp = authenticator.check(dto.totpCode, secret);
-        if (!validTotp) throw new UnauthorizedException('Invalid TOTP code for step-up');
-      }
-
       // Generate 5-minute elevated step-up token
       const stepUpToken = jwt.sign(
         { userId: user.id, stepUp: true },
@@ -676,6 +470,200 @@ export class AuthService {
         stepUpToken,
         expiresInSeconds: 300,
       };
+    } finally {
+      client.release();
+    }
+  }
+
+  // ==========================================
+  // 5. FIRST LOGIN & PASSWORD UPDATE FLOWS
+  // ==========================================
+  async completeFirstLogin(
+    userId: string,
+    dto: FirstLoginDto,
+    ip: string,
+    userAgent: string,
+    currentSessionId?: string
+  ) {
+    if (dto.confirmPassword && dto.newPassword !== dto.confirmPassword) {
+      throw new BadRequestException('Passwords do not match');
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+
+      const userRes = await client.query(`
+        SELECT u.*, f.flat_number FROM app_user u
+        LEFT JOIN flat f ON u.flat_id = f.id
+        WHERE u.id = $1;
+      `, [userId]);
+
+      if (userRes.rows.length === 0) throw new NotFoundException('User not found');
+      const user = userRes.rows[0];
+
+      const isAdmin = isAdminRole(user.role as Role);
+
+      // Validate password policy (min 14 for admin, min 10 for resident)
+      const check = validatePasswordStrength(dto.newPassword, {
+        isAdmin,
+        username: user.username,
+        mobile: user.mobile,
+        flat: user.flat_number,
+        fullName: user.full_name,
+      });
+      if (!check.valid) {
+        throw new BadRequestException(check.reason);
+      }
+
+      let plainRecoveryCodes: string[] = [];
+
+      // For non-admin roles (resident, guard, vendor): set up 3 security questions and generate 10 recovery codes
+      if (!isAdmin) {
+        if (!dto.questions || dto.questions.length !== 3) {
+          throw new BadRequestException('Exactly 3 security questions must be configured for resident recovery.');
+        }
+
+        await client.query(`DELETE FROM security_question WHERE user_id = $1;`, [user.id]);
+        for (const q of dto.questions) {
+          const val = validateSecurityAnswer(q.answer, {
+            username: user.username,
+            fullName: user.full_name,
+            flat: user.flat_number,
+          });
+          if (!val.valid) {
+            throw new BadRequestException(`Question #${q.ordinal}: ${val.reason}`);
+          }
+          const answerHash = await hashSecurityAnswer(val.normalized);
+          await client.query(`
+            INSERT INTO security_question (user_id, question_text, answer_hash, ordinal)
+            VALUES ($1, $2, $3, $4);
+          `, [user.id, q.questionText, answerHash, q.ordinal]);
+        }
+
+        plainRecoveryCodes = generateRecoveryCodes(10);
+        await client.query(`DELETE FROM recovery_code WHERE user_id = $1;`, [user.id]);
+        for (const c of plainRecoveryCodes) {
+          await client.query(`INSERT INTO recovery_code (user_id, code_hash) VALUES ($1, $2);`, [user.id, sha256Hex(c.replace('-', ''))]);
+        }
+      }
+
+      // Hash password with Argon2id
+      const newHash = await hashPassword(dto.newPassword);
+      await client.query(`
+        UPDATE app_user
+        SET password_hash = $1, must_change_password = false, password_changed_at = NOW(), status = 'ACTIVE'
+        WHERE id = $2;
+      `, [newHash, user.id]);
+
+      // Revoke other active sessions for this user
+      if (currentSessionId) {
+        await client.query(`
+          UPDATE device_session SET revoked_at = NOW()
+          WHERE user_id = $1 AND id != $2 AND revoked_at IS NULL;
+        `, [user.id, currentSessionId]);
+      } else {
+        await client.query(`
+          UPDATE device_session SET revoked_at = NOW()
+          WHERE user_id = $1 AND revoked_at IS NULL;
+        `, [user.id]);
+      }
+
+      await this.auditService.append({
+        societyId: user.society_id,
+        actorId: user.id,
+        actorRole: user.role,
+        action: 'FIRST_LOGIN_COMPLETED',
+        entityType: 'app_user',
+        entityId: user.id,
+        ip,
+        device: userAgent,
+      });
+
+      await client.query('COMMIT');
+
+      return {
+        success: true,
+        message: 'Password successfully updated.',
+        recoveryCodes: plainRecoveryCodes.length > 0 ? plainRecoveryCodes : undefined,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async changePassword(
+    userId: string,
+    dto: ChangePasswordDto,
+    ip: string,
+    userAgent: string,
+    currentSessionId?: string
+  ) {
+    if (dto.confirmPassword && dto.newPassword !== dto.confirmPassword) {
+      throw new BadRequestException('Passwords do not match');
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+
+      const userRes = await client.query(`SELECT * FROM app_user WHERE id = $1;`, [userId]);
+      if (userRes.rows.length === 0) throw new NotFoundException('User not found');
+      const user = userRes.rows[0];
+
+      const passOk = await verifyPassword(user.password_hash, dto.currentPassword);
+      if (!passOk) throw new UnauthorizedException('Current password does not match.');
+
+      const isAdmin = isAdminRole(user.role as Role);
+      const check = validatePasswordStrength(dto.newPassword, {
+        isAdmin,
+        username: user.username,
+      });
+      if (!check.valid) {
+        throw new BadRequestException(check.reason);
+      }
+
+      const newHash = await hashPassword(dto.newPassword);
+      await client.query(`
+        UPDATE app_user
+        SET password_hash = $1, password_changed_at = NOW(), must_change_password = false
+        WHERE id = $2;
+      `, [newHash, user.id]);
+
+      // Password changes revoke other sessions
+      if (currentSessionId) {
+        await client.query(`
+          UPDATE device_session SET revoked_at = NOW()
+          WHERE user_id = $1 AND id != $2 AND revoked_at IS NULL;
+        `, [user.id, currentSessionId]);
+      } else {
+        await client.query(`
+          UPDATE device_session SET revoked_at = NOW()
+          WHERE user_id = $1 AND revoked_at IS NULL;
+        `, [user.id]);
+      }
+
+      await this.auditService.append({
+        societyId: user.society_id,
+        actorId: user.id,
+        actorRole: user.role,
+        action: 'PASSWORD_CHANGED',
+        entityType: 'app_user',
+        entityId: user.id,
+        ip,
+        device: userAgent,
+      });
+
+      await client.query('COMMIT');
+      return { success: true, message: 'Password changed successfully. Other sessions revoked.' };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
     } finally {
       client.release();
     }
@@ -1250,26 +1238,6 @@ export class AuthService {
 
       const user = userRes.rows[0];
 
-      // Generate offline TOTP for Super Admin
-      const secret = authenticator.generateSecret();
-      const otpAuthUrl = authenticator.keyuri(user.username, 'GrievEase', secret);
-      const qrCode = await QRCode.toDataURL(otpAuthUrl);
-      const encryptedSecret = encryptTotpSecret(secret);
-
-      await client.query(`
-        INSERT INTO totp_secret (user_id, encrypted_secret, enabled_at)
-        VALUES ($1, $2, NOW());
-      `, [user.id, encryptedSecret]);
-
-      // Generate 10 backup codes
-      const plainBackupCodes = generateRecoveryCodes(10);
-      for (const code of plainBackupCodes) {
-        await client.query(`
-          INSERT INTO totp_backup_code (user_id, code_hash)
-          VALUES ($1, $2);
-        `, [user.id, sha256Hex(code.replace('-', ''))]);
-      }
-
       // Permanently seal /setup
       await client.query(`
         UPDATE bootstrap_state
@@ -1292,9 +1260,6 @@ export class AuthService {
       return {
         success: true,
         user: { id: user.id, username: user.username, fullName: user.full_name, role: user.role },
-        totpSecret: secret,
-        qrCode,
-        backupCodes: plainBackupCodes,
       };
     } catch (err) {
       await client.query('ROLLBACK');
