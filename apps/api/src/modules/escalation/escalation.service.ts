@@ -46,14 +46,18 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
       const host = process.env.REDIS_HOST || 'localhost';
       const port = Number(process.env.REDIS_PORT || 6379);
       const password = process.env.REDIS_PASSWORD || 'local_redis_secret_replace_in_prod';
-      return new IORedis({
+      const client = new IORedis({
         host,
         port,
         password,
         maxRetriesPerRequest: null,
         enableReadyCheck: false,
-        retryStrategy: (times) => Math.min(times * 100, 3000),
+        retryStrategy: (times) => Math.min(times * 500, 5000),
       });
+      client.on('error', (err) => {
+        // Suppress unhandled error crash when local Redis is offline
+      });
+      return client;
     } catch (err: any) {
       this.logger.warn(`Redis connection initialization skipped: ${err.message}`);
       return null;
@@ -66,6 +70,7 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
 
     try {
       this.queue = new Queue('grievance-escalations', { connection: redis });
+      this.queue.on('error', () => {});
       const workerRedis = this.getRedisConnection();
       if (!workerRedis) return;
 
@@ -76,6 +81,7 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
         },
         { connection: workerRedis, concurrency: 5 }
       );
+      this.worker.on('error', () => {});
 
       this.worker.on('failed', (job, err) => {
         this.logger.error(`Job ${job?.id} failed: ${err.message}`);

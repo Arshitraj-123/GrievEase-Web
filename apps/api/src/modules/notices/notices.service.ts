@@ -62,9 +62,14 @@ export class NoticesService implements OnModuleInit, OnModuleDestroy {
         password,
         maxRetriesPerRequest: null,
         enableReadyCheck: false,
+        retryStrategy: (times) => Math.min(times * 500, 5000),
+      });
+      connection.on('error', () => {
+        // Suppress unhandled error crash when local Redis is offline
       });
 
       this.queue = new Queue('notice-publish-queue', { connection });
+      this.queue.on('error', () => {});
       this.worker = new Worker(
         'notice-publish-queue',
         async (job) => {
@@ -74,6 +79,7 @@ export class NoticesService implements OnModuleInit, OnModuleDestroy {
         },
         { connection }
       );
+      this.worker.on('error', () => {});
       this.logger.log('📢 Notice BullMQ queue and worker initialized successfully.');
     } catch (err: any) {
       this.logger.warn(`Notice Queue initialization skipped (Redis unavailable): ${err.message}`);

@@ -39,7 +39,8 @@ export class UsersController {
       user.societyId,
       { search, role, status, wing },
       Number(page),
-      Number(limit)
+      Number(limit),
+      user.role === 'SUPER_ADMIN'
     );
   }
 
@@ -183,7 +184,7 @@ export class UsersController {
   @Get(':id')
   @Roles('SUPER_ADMIN', 'SECRETARY', 'CHAIRMAN')
   async getUser(@Param('id') id: string, @CurrentUser() user: UserPayload) {
-    return this.usersService.getUserById(id, user.societyId);
+    return this.usersService.getUserById(id, user.societyId, user.role === 'SUPER_ADMIN');
   }
 
   @Post(':id/activation-code')

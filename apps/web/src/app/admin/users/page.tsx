@@ -9,10 +9,14 @@ import {
   UserPlus,
   FileSpreadsheet,
   KeyRound,
+  RotateCcw,
   ShieldAlert,
   UserX,
   UserCheck,
   RefreshCw,
+  Copy,
+  Check,
+  Printer,
   SlidersHorizontal,
 } from 'lucide-react';
 import { api } from '@/lib/api-client';
@@ -32,6 +36,15 @@ export default function AdminUsersPage() {
 
   // Reissued Code Modal State
   const [reissuedCode, setReissuedCode] = useState<{ code: string; expiresAt: string; username: string } | null>(null);
+
+  // Password Reset Modal State
+  const [resetPasswordResult, setResetPasswordResult] = useState<{
+    username: string;
+    fullName: string;
+    startingPassword: string;
+    memberId: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   // Role Change Modal State
   const [roleChangeUser, setRoleChangeUser] = useState<any | null>(null);
@@ -65,8 +78,23 @@ export default function AdminUsersPage() {
   // Reissue Activation Code (Step-up required)
   const triggerReissueCode = (user: any) => {
     setStepUpAction(() => async (stepUpToken: string) => {
-      const res = await api.reissueCode(user.id, user.flat_number || 'VERIFY', stepUpToken);
+      const res = await api.reissueCode(user.id, user.flat_number || user.flatNumber || 'VERIFY', stepUpToken);
       setReissuedCode({ code: res.activationCode, expiresAt: res.expiresAt, username: user.username });
+      fetchUsers();
+    });
+    setStepUpOpen(true);
+  };
+
+  // Reset User Password (Step-up required)
+  const triggerResetPassword = (user: any) => {
+    setStepUpAction(() => async (stepUpToken: string) => {
+      const res = await api.resetUserPassword(user.id, stepUpToken);
+      setResetPasswordResult({
+        username: user.username,
+        fullName: user.full_name || user.fullName,
+        memberId: user.member_id || user.memberId,
+        startingPassword: res.startingPassword,
+      });
       fetchUsers();
     });
     setStepUpOpen(true);
@@ -99,6 +127,13 @@ export default function AdminUsersPage() {
     }
   };
 
+  const copyPassword = () => {
+    if (!resetPasswordResult?.startingPassword) return;
+    navigator.clipboard.writeText(resetPasswordResult.startingPassword);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
     <ShellLayout role="ADMIN" userRoleTitle="Super Administrator">
       <div className="space-y-6">
@@ -112,6 +147,14 @@ export default function AdminUsersPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />}
+              onClick={fetchUsers}
+            >
+              Refresh
+            </Button>
             <a href="/admin/users/import">
               <Button variant="outline" size="sm" leftIcon={<FileSpreadsheet className="w-4 h-4" />}>
                 Import Sheet
@@ -203,76 +246,98 @@ export default function AdminUsersPage() {
                     </td>
                   </tr>
                 ) : (
-                  users.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/40 transition-colors">
-                      <td className="p-3.5">
-                        <div className="font-bold text-slate-900 dark:text-white">{u.full_name}</div>
-                        <div className="text-[11px] text-slate-400 font-mono">{u.member_id} ({u.username})</div>
-                      </td>
-                      <td className="p-3.5">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">
-                          {u.flat_number ? `${u.flat_number}` : 'External'}
-                        </span>
-                        {u.wing_name && <span className="text-[10px] text-slate-400 ml-1">({u.wing_name})</span>}
-                      </td>
-                      <td className="p-3.5">
-                        <Badge
-                          variant={
-                            u.role === 'SUPER_ADMIN'
-                              ? 'danger'
-                              : u.role === 'SECRETARY' || u.role === 'CHAIRMAN'
-                              ? 'warning'
-                              : 'default'
-                          }
-                        >
-                          {u.role}
-                        </Badge>
-                      </td>
-                      <td className="p-3.5">
-                        <Badge
-                          variant={
-                            u.status === 'ACTIVE'
-                              ? 'success'
-                              : u.status === 'INVITED'
-                              ? 'warning'
-                              : 'danger'
-                          }
-                        >
-                          {u.status}
-                        </Badge>
-                      </td>
-                      <td className="p-3.5 font-mono text-slate-600 dark:text-slate-400">
-                        {u.mobile}
-                      </td>
-                      <td className="p-3.5 text-right space-x-2">
-                        {u.role !== 'SUPER_ADMIN' && (
-                          <>
-                            <button
-                              onClick={() => triggerReissueCode(u)}
-                              title="Reissue one-time activation code"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-slate-100 dark:hover:bg-slate-800"
-                            >
-                              <KeyRound className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => triggerChangeRole(u)}
-                              title="Change administrative role"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-800"
-                            >
-                              <ShieldAlert className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleToggleStatus(u)}
-                              title={u.status === 'DISABLED' ? 'Enable account' : 'Disable account'}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-slate-100 dark:hover:bg-slate-800"
-                            >
-                              {u.status === 'DISABLED' ? <UserCheck className="w-4 h-4 text-green-600" /> : <UserX className="w-4 h-4" />}
-                            </button>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))
+                  users.map((u) => {
+                    const fullName = u.full_name || u.fullName;
+                    const memberId = u.member_id || u.memberId;
+                    const flatNum = u.flat_number || u.flatNumber;
+                    const wing = u.wing_name || u.wingName;
+
+                    return (
+                      <tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/40 transition-colors">
+                        <td className="p-3.5">
+                          <div className="font-bold text-slate-900 dark:text-white">{fullName}</div>
+                          <div className="text-[11px] text-slate-400 font-mono">
+                            {memberId} <span className="opacity-70">({u.username})</span>
+                          </div>
+                        </td>
+                        <td className="p-3.5">
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            {flatNum ? `${flatNum}` : 'General / Staff'}
+                          </span>
+                          {wing && <span className="text-[10px] text-slate-400 ml-1">(Wing {wing})</span>}
+                        </td>
+                        <td className="p-3.5">
+                          <Badge
+                            variant={
+                              u.role === 'SUPER_ADMIN'
+                                ? 'danger'
+                                : u.role === 'SECRETARY' || u.role === 'CHAIRMAN'
+                                ? 'warning'
+                                : u.role === 'COMMITTEE' || u.role === 'GOVERNING_BODY'
+                                ? 'neutral'
+                                : 'default'
+                            }
+                          >
+                            {u.role}
+                          </Badge>
+                        </td>
+                        <td className="p-3.5">
+                          <Badge
+                            variant={
+                              u.status === 'ACTIVE'
+                                ? 'success'
+                                : u.status === 'INVITED'
+                                ? 'warning'
+                                : 'danger'
+                            }
+                          >
+                            {u.status}
+                          </Badge>
+                        </td>
+                        <td className="p-3.5 font-mono text-slate-600 dark:text-slate-400">
+                          {u.mobile || '—'}
+                        </td>
+                        <td className="p-3.5 text-right">
+                          {u.role !== 'SUPER_ADMIN' ? (
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => triggerResetPassword(u)}
+                                title="Reset starting password & revoke sessions (Requires step-up)"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                              >
+                                <KeyRound className="w-4 h-4" />
+                              </button>
+                              {u.status === 'INVITED' && (
+                                <button
+                                  onClick={() => triggerReissueCode(u)}
+                                  title="Reissue one-time activation code"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                >
+                                  <RotateCcw className="w-4 h-4" />
+                                </button>
+                              )}
+                              <button
+                                onClick={() => triggerChangeRole(u)}
+                                title="Change administrative role"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                              >
+                                <ShieldAlert className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleToggleStatus(u)}
+                                title={u.status === 'DISABLED' ? 'Enable account' : 'Disable account'}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                              >
+                                {u.status === 'DISABLED' ? <UserCheck className="w-4 h-4 text-green-600" /> : <UserX className="w-4 h-4" />}
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 italic">Current Session</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -288,6 +353,53 @@ export default function AdminUsersPage() {
           if (stepUpAction) await stepUpAction(stepUpToken);
         }}
       />
+
+      {/* Password Reset Display Modal */}
+      {resetPasswordResult && (
+        <Modal
+          isOpen={!!resetPasswordResult}
+          onClose={() => setResetPasswordResult(null)}
+          title="Starting Password Generated"
+          description={`A new temporary password was issued for ${resetPasswordResult.fullName} (${resetPasswordResult.username}). All active sessions have been revoked.`}
+        >
+          <div className="space-y-4 py-2">
+            <div className="p-4 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-300 dark:border-amber-700 space-y-2 text-center">
+              <span className="text-xs uppercase text-amber-800 dark:text-amber-200 block font-bold">
+                Temporary Starting Password (Shown Once)
+              </span>
+              <div className="flex items-center justify-center gap-2">
+                <span className="font-mono text-xl font-black text-slate-900 dark:text-white tracking-widest select-all">
+                  {resetPasswordResult.startingPassword}
+                </span>
+                <button
+                  onClick={copyPassword}
+                  className="p-1.5 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/60 text-slate-700 dark:text-slate-300 transition-colors"
+                  title="Copy password"
+                >
+                  {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                </button>
+              </div>
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                Member will be required to change this password on next login.
+              </p>
+            </div>
+
+            <div className="flex justify-between gap-3 pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Printer className="w-4 h-4" />}
+                onClick={() => window.print()}
+              >
+                Print Slip
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => setResetPasswordResult(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* Reissued Code Display Modal */}
       {reissuedCode && (
@@ -322,7 +434,7 @@ export default function AdminUsersPage() {
         <Modal
           isOpen={!!roleChangeUser}
           onClose={() => setRoleChangeUser(null)}
-          title={`Change Role: ${roleChangeUser.full_name}`}
+          title={`Change Role: ${roleChangeUser.full_name || roleChangeUser.fullName}`}
           description="Changing to or from administrative roles requires step-up authentication and terminates active sessions."
         >
           <div className="space-y-4 py-2">

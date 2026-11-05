@@ -54,8 +54,13 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
         password: process.env.REDIS_PASSWORD,
         maxRetriesPerRequest: null,
         enableReadyCheck: false,
+        retryStrategy: (times) => Math.min(times * 500, 5000),
+      });
+      connection.on('error', () => {
+        // Suppress unhandled error crash when local Redis is offline
       });
       this.queue = new Queue(BOOKING_HOLD_QUEUE, { connection });
+      this.queue.on('error', () => {});
       this.worker = new Worker(
         BOOKING_HOLD_QUEUE,
         async (job) => {
@@ -65,6 +70,7 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
         },
         { connection },
       );
+      this.worker.on('error', () => {});
       this.logger.log('🏟️  Amenity booking hold queue initialized.');
     } catch (err: any) {
       this.logger.warn(`Amenity queue init skipped (Redis unavailable): ${err.message}`);

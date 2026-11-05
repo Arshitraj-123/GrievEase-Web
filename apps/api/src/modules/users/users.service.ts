@@ -27,12 +27,23 @@ export class UsersService {
     societyId: string,
     filters: { search?: string; role?: string; status?: string; wing?: string },
     page: number = 1,
-    limit: number = 50
+    limit: number = 50,
+    isSuperAdmin: boolean = false
   ) {
     const offset = (page - 1) * limit;
-    const conditions: string[] = ['u.society_id = $1'];
-    const params: any[] = [societyId];
-    let idx = 2;
+    const conditions: string[] = [];
+    const params: any[] = [];
+    let idx = 1;
+
+    if (societyId && !isSuperAdmin) {
+      conditions.push(`u.society_id = $${idx}`);
+      params.push(societyId);
+      idx++;
+    } else if (societyId && isSuperAdmin) {
+      conditions.push(`(u.society_id = $${idx} OR u.society_id IS NULL)`);
+      params.push(societyId);
+      idx++;
+    }
 
     if (filters.search) {
       conditions.push(`(u.full_name ILIKE $${idx} OR u.username ILIKE $${idx} OR u.member_id ILIKE $${idx} OR u.mobile ILIKE $${idx})`);
@@ -58,14 +69,14 @@ export class UsersService {
       idx++;
     }
 
-    const whereClause = conditions.join(' AND ');
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const countQuery = `
       SELECT COUNT(*) as total
       FROM app_user u
       LEFT JOIN flat f ON u.flat_id = f.id
       LEFT JOIN wing w ON f.wing_id = w.id
-      WHERE ${whereClause};
+      ${whereClause};
     `;
 
     const dataQuery = `
@@ -77,40 +88,110 @@ export class UsersService {
       FROM app_user u
       LEFT JOIN flat f ON u.flat_id = f.id
       LEFT JOIN wing w ON f.wing_id = w.id
-      WHERE ${whereClause}
+      ${whereClause}
       ORDER BY u.created_at DESC
       LIMIT $${idx} OFFSET $${idx + 1};
     `;
 
     params.push(limit, offset);
 
-    const [countRes, dataRes] = await Promise.all([
-      pool.query(countQuery, params.slice(0, idx - 1)),
-      pool.query(dataQuery, params),
-    ]);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      if (isSuperAdmin) {
+        await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      } else {
+        await client.query("SELECT set_config('app.is_super_admin', 'false', true)");
+        if (societyId) {
+          await client.query("SELECT set_config('app.current_society', $1, true)", [societyId]);
+        }
+      }
 
-    return {
-      items: dataRes.rows,
-      total: Number(countRes.rows[0].total),
-      page,
-      limit,
-    };
+      const [countRes, dataRes] = await Promise.all([
+        client.query(countQuery, params.slice(0, idx - 1)),
+        client.query(dataQuery, params),
+      ]);
+
+      await client.query('COMMIT');
+
+      const items = dataRes.rows.map((row) => ({
+        ...row,
+        fullName: row.full_name,
+        memberId: row.member_id,
+        flatNumber: row.flat_number,
+        wingName: row.wing_name,
+        directoryVisible: row.directory_visible,
+        failedLoginAttempts: row.failed_login_attempts,
+        lockedUntil: row.locked_until,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        lastSeenAt: row.last_seen_at,
+      }));
+
+      return {
+        items,
+        total: Number(countRes.rows[0]?.total || 0),
+        page,
+        limit,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
-  async getUserById(id: string, societyId: string) {
-    const res = await pool.query(`
-      SELECT u.id, u.member_id, u.username, u.full_name, u.mobile, u.email,
-             u.role, u.status, u.directory_visible, u.created_at,
-             f.id as flat_id, f.flat_number, w.name as wing_name,
-             (SELECT COUNT(*) FROM device_session WHERE user_id = u.id AND revoked_at IS NULL AND expires_at > NOW()) as active_sessions_count
-      FROM app_user u
-      LEFT JOIN flat f ON u.flat_id = f.id
-      LEFT JOIN wing w ON f.wing_id = w.id
-      WHERE u.id = $1 AND u.society_id = $2;
-    `, [id, societyId]);
+  async getUserById(id: string, societyId: string, isSuperAdmin: boolean = false) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      if (isSuperAdmin) {
+        await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      } else {
+        await client.query("SELECT set_config('app.is_super_admin', 'false', true)");
+        if (societyId) {
+          await client.query("SELECT set_config('app.current_society', $1, true)", [societyId]);
+        }
+      }
 
-    if (res.rows.length === 0) throw new NotFoundException('User not found');
-    return res.rows[0];
+      const query = isSuperAdmin
+        ? `SELECT u.id, u.member_id, u.username, u.full_name, u.mobile, u.email,
+                  u.role, u.status, u.directory_visible, u.created_at,
+                  f.id as flat_id, f.flat_number, w.name as wing_name,
+                  (SELECT COUNT(*) FROM device_session WHERE user_id = u.id AND revoked_at IS NULL AND expires_at > NOW()) as active_sessions_count
+           FROM app_user u
+           LEFT JOIN flat f ON u.flat_id = f.id
+           LEFT JOIN wing w ON f.wing_id = w.id
+           WHERE u.id = $1;`
+        : `SELECT u.id, u.member_id, u.username, u.full_name, u.mobile, u.email,
+                  u.role, u.status, u.directory_visible, u.created_at,
+                  f.id as flat_id, f.flat_number, w.name as wing_name,
+                  (SELECT COUNT(*) FROM device_session WHERE user_id = u.id AND revoked_at IS NULL AND expires_at > NOW()) as active_sessions_count
+           FROM app_user u
+           LEFT JOIN flat f ON u.flat_id = f.id
+           LEFT JOIN wing w ON f.wing_id = w.id
+           WHERE u.id = $1 AND u.society_id = $2;`;
+
+      const params = isSuperAdmin ? [id] : [id, societyId];
+      const res = await client.query(query, params);
+      await client.query('COMMIT');
+
+      if (res.rows.length === 0) throw new NotFoundException('User not found');
+      const row = res.rows[0];
+      return {
+        ...row,
+        fullName: row.full_name,
+        memberId: row.member_id,
+        flatNumber: row.flat_number,
+        wingName: row.wing_name,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async createUser(
@@ -288,7 +369,7 @@ export class UsersService {
         SELECT u.id, u.username, u.full_name, f.flat_number
         FROM app_user u
         LEFT JOIN flat f ON u.flat_id = f.id
-        WHERE u.id = $1 AND u.society_id = $2;
+        WHERE u.id = $1 AND (u.society_id = $2 OR $2 IS NULL OR u.society_id IS NULL);
       `, [userId, societyId]);
 
       if (userRes.rows.length === 0) throw new NotFoundException('User not found');
@@ -349,7 +430,7 @@ export class UsersService {
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
-      const userRes = await client.query(`SELECT id, role, username FROM app_user WHERE id = $1 AND society_id = $2;`, [userId, societyId]);
+      const userRes = await client.query(`SELECT id, role, username FROM app_user WHERE id = $1 AND (society_id = $2 OR $2 IS NULL OR society_id IS NULL);`, [userId, societyId]);
       if (userRes.rows.length === 0) throw new NotFoundException('User not found');
       const user = userRes.rows[0];
 
@@ -403,7 +484,7 @@ export class UsersService {
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
       const userRes = await client.query(
-        `SELECT id, username, full_name, role, society_id FROM app_user WHERE id = $1 AND society_id = $2;`,
+        `SELECT id, username, full_name, role, society_id FROM app_user WHERE id = $1 AND (society_id = $2 OR $2 IS NULL OR society_id IS NULL);`,
         [userId, societyId]
       );
       if (userRes.rows.length === 0) throw new NotFoundException('User not found');
@@ -475,7 +556,7 @@ export class UsersService {
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
-      const userRes = await client.query(`SELECT id, status, role FROM app_user WHERE id = $1 AND society_id = $2;`, [userId, societyId]);
+      const userRes = await client.query(`SELECT id, status, role FROM app_user WHERE id = $1 AND (society_id = $2 OR $2 IS NULL OR society_id IS NULL);`, [userId, societyId]);
       if (userRes.rows.length === 0) throw new NotFoundException('User not found');
       const user = userRes.rows[0];
 
