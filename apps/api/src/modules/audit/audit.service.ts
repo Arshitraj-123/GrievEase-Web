@@ -32,7 +32,7 @@ export class AuditService {
   async append(params: AuditAppendParams): Promise<{ seq: number; hash: string }> {
     const client = await pool.connect();
     try {
-      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      await client.query("SELECT set_config('app.is_super_admin', 'true', false)");
 
       const latestRes = await client.query(`
         SELECT seq, hash FROM audit_log
@@ -83,6 +83,7 @@ export class AuditService {
 
       return { seq: newSeq, hash: entryHash };
     } finally {
+      await client.query("SELECT set_config('app.is_super_admin', 'false', false)").catch(() => {});
       client.release();
     }
   }

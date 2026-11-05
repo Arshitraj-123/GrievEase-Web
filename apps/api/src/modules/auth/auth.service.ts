@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Inject,
   UnauthorizedException,
   BadRequestException,
   ForbiddenException,
@@ -42,8 +43,8 @@ export class AuthService {
   private ipFailures = new Map<string, { count: number; lastFailed: number }>();
 
   constructor(
-    private auditService: AuditService,
-    private notificationsService: NotificationsService
+    @Inject(AuditService) private auditService: AuditService,
+    @Inject(NotificationsService) private notificationsService: NotificationsService
   ) {}
 
   private getJwtSecret(): string {
@@ -79,7 +80,7 @@ export class AuthService {
     const client = await pool.connect();
 
     try {
-      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      await client.query("SELECT set_config('app.is_super_admin', 'true', false)");
 
       // Check IP failures
       const ipRecord = this.ipFailures.get(ip) || { count: 0, lastFailed: 0 };
@@ -116,7 +117,7 @@ export class AuthService {
         FROM app_user u
         LEFT JOIN flat f ON u.flat_id = f.id
         LEFT JOIN society s ON u.society_id = s.id
-        WHERE u.username = $1;
+        WHERE u.username = $1 OR u.member_id = $1;
       `, [dto.username]);
 
       const user = userRes.rows[0];
@@ -283,6 +284,7 @@ export class AuthService {
         },
       };
     } finally {
+      await client.query("SELECT set_config('app.is_super_admin', 'false', false)").catch(() => {});
       client.release();
     }
   }
@@ -298,7 +300,7 @@ export class AuthService {
   async createSession(user: any, ip: string, userAgent: string) {
     const client = await pool.connect();
     try {
-      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      await client.query("SELECT set_config('app.is_super_admin', 'true', false)");
 
       // Enforce max 5 concurrent sessions: Revoke oldest if >= 5
       const activeSessionsRes = await client.query(`
@@ -347,6 +349,7 @@ export class AuthService {
         refreshToken: `${sessionId}.${rawRefreshToken}`,
       };
     } finally {
+      await client.query("SELECT set_config('app.is_super_admin', 'false', false)").catch(() => {});
       client.release();
     }
   }
@@ -366,7 +369,7 @@ export class AuthService {
 
     const client = await pool.connect();
     try {
-      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      await client.query("SELECT set_config('app.is_super_admin', 'true', false)");
 
       const sessionRes = await client.query(`
         SELECT s.*, u.role, u.society_id, u.username

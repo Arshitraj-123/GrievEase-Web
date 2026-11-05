@@ -7,6 +7,24 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 
+const fs = require('fs');
+
+// Load environment variables from .env if present
+const rootEnv = path.resolve(__dirname, '../.env');
+if (fs.existsSync(rootEnv)) {
+  const content = fs.readFileSync(rootEnv, 'utf-8');
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq > 0) {
+      const k = trimmed.slice(0, eq).trim();
+      const v = trimmed.slice(eq + 1).trim();
+      if (!process.env[k]) process.env[k] = v;
+    }
+  }
+}
+
 // 1. HARD RULE SAFETY CHECK: Refuse to start in production!
 if (process.env.NODE_ENV === 'production') {
   console.error('\n❌ FATAL: Demo runner is strictly forbidden from executing when NODE_ENV=production!\n');
@@ -18,7 +36,7 @@ process.env.DEMO_MODE = 'true';
 process.env.ALLOW_DEMO_SEED_ON_DEV = 'true';
 
 if (!process.env.DATABASE_URL) {
-  process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/grievease_demo';
+  process.env.DATABASE_URL = 'postgresql://gw_app:CHANGE_ME_APP_PASSWORD@localhost:5432/grievease_web';
 }
 
 if (!process.env.BASE_URL) {

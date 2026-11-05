@@ -8,6 +8,7 @@ import {
   UseGuards,
   Ip,
   Headers,
+  Inject,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
@@ -35,7 +36,7 @@ function getCookieOptions(maxAgeMs: number) {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(@Inject(AuthService) private authService: AuthService) {}
 
   @Get('challenge')
   getChallenge() {

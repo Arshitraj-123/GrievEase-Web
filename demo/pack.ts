@@ -227,6 +227,68 @@ function generateOfflineViewer(outDir: string, manifest: any, enCaptions: any, h
       box-shadow: 0 8px 24px rgba(0,0,0,0.3);
       background: #000;
     }
+    .video-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .video-toolbar {
+      padding: 10px 16px;
+      background: rgba(0, 0, 0, 0.25);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .video-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      background: var(--primary);
+      color: #0B1329;
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+    .video-filename {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: monospace;
+    }
+    .video-btn {
+      color: var(--primary);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 184, 148, 0.3);
+      background: rgba(0, 184, 148, 0.1);
+      transition: all 0.2s;
+    }
+    .video-btn:hover {
+      background: rgba(0, 184, 148, 0.2);
+    }
+    .video-player-container {
+      background: #000;
+      position: relative;
+      min-height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #scene-video-player {
+      width: 100%;
+      max-height: 540px;
+      display: block;
+      outline: none;
+    }
+    .video-fallback {
+      padding: 36px 20px;
+      text-align: center;
+      color: #FFFFFF;
+    }
   </style>
 </head>
 <body>
@@ -249,6 +311,33 @@ function generateOfflineViewer(outDir: string, manifest: any, enCaptions: any, h
       <h1 class="scene-title" id="view-title">Select a Scene</h1>
       <p class="scene-meta" id="view-meta">Choose any workflow from the sidebar to inspect step-by-step actions and screenshots.</p>
     </div>
+
+    <!-- Video Recording Player -->
+    <div id="video-section" class="video-section">
+      <div class="video-toolbar">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="video-badge">SCREEN RECORDING</span>
+          <span id="video-filename" class="video-filename"></span>
+        </div>
+        <div class="video-controls-custom">
+          <a id="video-download-btn" href="#" download class="video-btn" target="_blank">⬇ Open Raw Video</a>
+        </div>
+      </div>
+      <div class="video-player-container">
+        <video id="scene-video-player" controls preload="metadata" playsinline>
+          <source id="scene-video-source" src="" type="video/webm">
+          <track id="scene-video-track" src="" kind="subtitles" srclang="en" label="Captions" default>
+          Your browser does not support HTML5 WebM video.
+        </video>
+        <div id="video-fallback" class="video-fallback" style="display:none;">
+          <div style="font-size: 32px; margin-bottom: 8px;">🎥</div>
+          <div style="font-weight: 700; font-size: 16px; margin-bottom: 4px;">Video recording not yet captured for this scene</div>
+          <div style="color: var(--text-muted); font-size: 13px;">To record this walkthrough video, run in your terminal:</div>
+          <code id="video-record-cmd" style="display:inline-block; margin-top:8px; padding: 6px 12px; background: rgba(0,0,0,0.4); border-radius: 6px; color: var(--primary); font-family: monospace;">pnpm demo:record --scene P01</code>
+        </div>
+      </div>
+    </div>
+
     <div id="steps-container"></div>
   </div>
 
@@ -316,6 +405,53 @@ function generateOfflineViewer(outDir: string, manifest: any, enCaptions: any, h
 
       document.getElementById('view-title').textContent = '[' + id + '] ' + scene.title;
       document.getElementById('view-meta').textContent = (scene.role || '') + ' • ' + (scene.goal || '');
+
+      // Setup Video Player
+      const player = document.getElementById('scene-video-player');
+      const source = document.getElementById('scene-video-source');
+      const track = document.getElementById('scene-video-track');
+      const fallback = document.getElementById('video-fallback');
+      const filenameSpan = document.getElementById('video-filename');
+      const downloadBtn = document.getElementById('video-download-btn');
+      const recordCmd = document.getElementById('video-record-cmd');
+
+      let catFolder = 'public';
+      if (id.startsWith('A')) catFolder = 'admin';
+      if (id.startsWith('R')) catFolder = 'resident';
+      if (id.startsWith('G')) catFolder = 'guard';
+      if (id.startsWith('V')) catFolder = 'vendor';
+
+      const slug = (scene.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const videoRelativePath = \`videos/\${currentLang}/\${catFolder}/\${id}-\${slug}.webm\`;
+      const vttRelativePath = \`videos/\${currentLang}/\${catFolder}/\${id}-\${slug}.vtt\`;
+
+      filenameSpan.textContent = videoRelativePath;
+      downloadBtn.href = videoRelativePath;
+      recordCmd.textContent = \`pnpm demo:record --scene \${id} --lang \${currentLang}\`;
+
+      source.src = videoRelativePath;
+      track.src = vttRelativePath;
+      track.srclang = currentLang;
+      track.label = currentLang === 'hi' ? 'हिंदी सबटाइटल' : 'English Captions';
+
+      // Reset display states
+      player.style.display = 'block';
+      fallback.style.display = 'none';
+
+      source.onerror = function() {
+        player.style.display = 'none';
+        fallback.style.display = 'block';
+      };
+      player.onerror = function() {
+        player.style.display = 'none';
+        fallback.style.display = 'block';
+      };
+      player.onloadeddata = function() {
+        player.style.display = 'block';
+        fallback.style.display = 'none';
+      };
+
+      player.load();
 
       const container = document.getElementById('steps-container');
       container.innerHTML = '';
