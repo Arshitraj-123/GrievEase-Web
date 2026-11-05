@@ -76,6 +76,13 @@ export function ShellLayout({ role: propRole, children, userRoleTitle }: ShellLa
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [emergencyNotice, setEmergencyNotice] = useState<{ id: string; title: string } | null>(null);
   const [onlineGuardsCount, setOnlineGuardsCount] = useState<number>(0);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+
+  useEffect(() => {
+    api.getProfile()
+      .then((data) => setCurrentUser(data))
+      .catch(() => {});
+  }, [pathname]);
 
   useEffect(() => {
     let isMounted = true;
@@ -283,13 +290,30 @@ export function ShellLayout({ role: propRole, children, userRoleTitle }: ShellLa
                 className="flex items-center gap-2 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-medium transition-colors min-h-[44px] min-w-[44px]"
               >
                 <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold text-sm">
-                  {displayRoleTitle.slice(0, 1)}
+                  {currentUser?.full_name ? currentUser.full_name.charAt(0).toUpperCase() : displayRoleTitle.slice(0, 1)}
                 </div>
-                <span className="hidden md:inline">{displayRoleTitle}</span>
+                <span className="hidden md:inline font-semibold">
+                  {currentUser?.full_name || displayRoleTitle}
+                </span>
               </button>
 
               {isProfileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-52 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl py-1.5 z-50 text-xs animate-in fade-in duration-150">
+                <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl py-1.5 z-50 text-xs animate-in fade-in duration-150">
+                  {currentUser && (
+                    <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850/50 space-y-0.5">
+                      <div className="font-bold text-slate-900 dark:text-white truncate text-sm">
+                        {currentUser.full_name || currentUser.fullName || currentUser.username}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono truncate">
+                        {currentUser.member_id || currentUser.memberId || currentUser.username}
+                      </div>
+                      {(currentUser.flat_number || currentUser.flatNumber) && (
+                        <div className="text-[11px] text-teal-600 dark:text-teal-400 font-semibold pt-0.5">
+                          {currentUser.wing_name ? `Wing ${currentUser.wing_name} • ` : ''}Flat {currentUser.flat_number || currentUser.flatNumber}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <a
                     href={role === 'ADMIN' ? '/admin/me' : '/app/settings/security'}
                     onClick={() => setIsProfileMenuOpen(false)}

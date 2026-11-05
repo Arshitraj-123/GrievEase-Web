@@ -106,9 +106,13 @@ export default function ResidentDashboardPage() {
     };
   }, []);
 
-  const flatLabel = profile?.flatNumber
-    ? `Flat ${profile.flatNumber}`
-    : 'Green Valley Residency';
+  const flatNumber = profile?.flatNumber || profile?.flat_number;
+  const wingName = profile?.wingName || profile?.wing_name;
+  const flatLabel = flatNumber
+    ? (wingName ? `Wing ${wingName} • Flat ${flatNumber}` : `Flat ${flatNumber}`)
+    : (profile?.societyName || profile?.society_name || 'Green Valley Residency');
+
+  const displayName = profile?.fullName || profile?.full_name || profile?.username || t.nav.residentRole;
 
   return (
     <ShellLayout role="RESIDENT" userRoleTitle={t.nav.residentRole}>
@@ -121,9 +125,14 @@ export default function ResidentDashboardPage() {
                 <Badge variant="default" className="bg-teal-500/20 text-teal-300 border border-teal-400/30 text-xs">
                   {t.nav.societyName} • {flatLabel}
                 </Badge>
+                {profile?.member_id && (
+                  <Badge variant="outline" className="bg-white/10 text-slate-200 border-white/20 text-xs font-mono">
+                    ID: {profile.member_id}
+                  </Badge>
+                )}
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                {t.appHome.welcomeTitle}, {profile?.fullName || t.nav.residentRole}
+                {t.appHome.welcomeTitle}, {displayName}
               </h1>
               <p className="text-xs sm:text-sm text-slate-300 max-w-lg leading-relaxed">
                 {t.appHome.welcomeSubtitle}

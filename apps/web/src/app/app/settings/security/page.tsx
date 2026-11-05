@@ -23,6 +23,7 @@ import { Locale } from '@/lib/i18n';
 
 export default function ResidentSecurityPage() {
   const { fontSize, setFontSize, locale, setLocale, t } = useAccessibility();
+  const [profile, setProfile] = useState<any>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
@@ -31,21 +32,25 @@ export default function ResidentSecurityPage() {
   const [freshCodes, setFreshCodes] = useState<string[] | null>(null);
   const [copiedCodes, setCopiedCodes] = useState(false);
 
-  const fetchSessions = async () => {
+  const fetchData = async () => {
     try {
-      const data = await api.getMySessions();
-      setSessions(data || []);
+      const [sessionsData, profileData] = await Promise.all([
+        api.getMySessions().catch(() => []),
+        api.getProfile().catch(() => null),
+      ]);
+      setSessions(sessionsData || []);
+      setProfile(profileData);
     } catch {}
   };
 
   useEffect(() => {
-    fetchSessions();
+    fetchData();
   }, []);
 
   const handleRevokeSession = async (sessionId: string) => {
     try {
       await api.revokeMySession(sessionId);
-      fetchSessions();
+      fetchData();
     } catch (err: any) {
       alert(err.message || 'Failed to revoke session');
     }
@@ -54,7 +59,7 @@ export default function ResidentSecurityPage() {
   const handleRevokeOthers = async () => {
     try {
       await api.revokeOtherSessions();
-      fetchSessions();
+      fetchData();
     } catch (err: any) {
       alert(err.message || 'Failed to sign out other devices');
     }
@@ -100,6 +105,51 @@ export default function ResidentSecurityPage() {
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             <span>{t.settings.preferencesSaved}</span>
           </div>
+        )}
+
+        {/* 0. RESIDENT PROFILE CARD */}
+        {profile && (
+          <Card className="border border-teal-200 dark:border-teal-850 bg-gradient-to-br from-white via-teal-50/20 to-slate-50 dark:from-slate-900 dark:via-teal-950/20 dark:to-slate-900 shadow-sm p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-teal-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+                  {profile.full_name ? profile.full_name.charAt(0).toUpperCase() : 'R'}
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                    {profile.full_name || profile.fullName}
+                  </h2>
+                  <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
+                    <span>Member ID: {profile.member_id || profile.memberId}</span>
+                  </div>
+                </div>
+              </div>
+              <Badge variant="default" className="w-fit text-xs font-semibold px-2.5 py-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                Active Member
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-800 space-y-0.5">
+                <span className="text-slate-400 font-medium">Flat &amp; Wing</span>
+                <div className="font-bold text-slate-900 dark:text-white text-sm">
+                  {profile.wing_name ? `Wing ${profile.wing_name} • ` : ''}Flat {profile.flat_number || profile.flatNumber || 'N/A'}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-800 space-y-0.5">
+                <span className="text-slate-400 font-medium">Contact Phone</span>
+                <div className="font-bold text-slate-900 dark:text-white text-sm">
+                  {profile.mobile || 'Not registered'}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-800 space-y-0.5">
+                <span className="text-slate-400 font-medium">Society Community</span>
+                <div className="font-bold text-slate-900 dark:text-white text-sm truncate">
+                  {profile.society_name || profile.societyName || 'Green Valley Residency'}
+                </div>
+              </div>
+            </div>
+          </Card>
         )}
 
         {/* 1. DISPLAY & ACCESSIBILITY SETTINGS */}

@@ -859,7 +859,16 @@ export class UsersService {
       `, [userId]);
       await client.query('COMMIT');
       if (res.rows.length === 0) throw new NotFoundException('User not found');
-      return res.rows[0];
+      const row = res.rows[0];
+      return {
+        ...row,
+        fullName: row.full_name,
+        flatNumber: row.flat_number,
+        wingName: row.wing_name,
+        societyName: row.society_name,
+        societyCode: row.society_code,
+        memberId: row.member_id,
+      };
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
       throw err;
