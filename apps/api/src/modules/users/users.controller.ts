@@ -8,6 +8,7 @@ import {
   Query,
   Body,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -21,7 +22,7 @@ import { Role } from '@grievease/contracts';
 @Controller('users')
 @UseGuards(JwtGuard, RolesGuard)
 export class UsersController {
-  constructor(private usersService: UsersService) {}
+  constructor(@Inject(UsersService) private usersService: UsersService) {}
 
   @Get()
   @Roles('SUPER_ADMIN', 'SECRETARY', 'CHAIRMAN', 'COMMITTEE', 'GOVERNING_BODY')

@@ -10,7 +10,11 @@ import * as jwt from 'jsonwebtoken';
 
 @Injectable()
 export class StepUpGuard implements CanActivate {
-  constructor(private reflector: Reflector) {}
+  private reflector: Reflector;
+
+  constructor(reflector?: Reflector) {
+    this.reflector = reflector || new Reflector();
+  }
 
   canActivate(context: ExecutionContext): boolean {
     const isStepUpRequired = this.reflector.getAllAndOverride<boolean>(REQUIRE_STEP_UP_KEY, [

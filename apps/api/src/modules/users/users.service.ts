@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  Inject,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
@@ -18,8 +19,8 @@ import { Role, isAdminRole } from '@grievease/contracts';
 @Injectable()
 export class UsersService {
   constructor(
-    private auditService: AuditService,
-    private notificationsService: NotificationsService
+    @Inject(AuditService) private auditService: AuditService,
+    @Inject(NotificationsService) private notificationsService: NotificationsService
   ) {}
 
   async listUsers(
@@ -783,44 +784,88 @@ export class UsersService {
 
   // User Profile / Security Endpoints
   async getUserSessions(userId: string) {
-    const res = await pool.query(`
-      SELECT id, device_label, ip, user_agent, last_seen_at, created_at
-      FROM device_session
-      WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
-      ORDER BY last_seen_at DESC;
-    `, [userId]);
-    return res.rows;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_user', $1, true)", [userId]);
+      const res = await client.query(`
+        SELECT id, device_label, ip, user_agent, last_seen_at, created_at
+        FROM device_session
+        WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
+        ORDER BY last_seen_at DESC;
+      `, [userId]);
+      await client.query('COMMIT');
+      return res.rows;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async revokeSession(userId: string, sessionId: string) {
-    await pool.query(`
-      UPDATE device_session SET revoked_at = NOW()
-      WHERE id = $1 AND user_id = $2;
-    `, [sessionId, userId]);
-    return { success: true };
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_user', $1, true)", [userId]);
+      await client.query(`
+        UPDATE device_session SET revoked_at = NOW()
+        WHERE id = $1 AND user_id = $2;
+      `, [sessionId, userId]);
+      await client.query('COMMIT');
+      return { success: true };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async revokeAllOtherSessions(userId: string, currentSessionId: string) {
-    await pool.query(`
-      UPDATE device_session SET revoked_at = NOW()
-      WHERE user_id = $1 AND id != $2 AND revoked_at IS NULL;
-    `, [userId, currentSessionId]);
-    return { success: true };
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_user', $1, true)", [userId]);
+      await client.query(`
+        UPDATE device_session SET revoked_at = NOW()
+        WHERE user_id = $1 AND id != $2 AND revoked_at IS NULL;
+      `, [userId, currentSessionId]);
+      await client.query('COMMIT');
+      return { success: true };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async getMyProfile(userId: string) {
-    const res = await pool.query(`
-      SELECT u.id, u.member_id, u.username, u.full_name, u.mobile, u.email, u.role, u.status,
-             u.language, u.font_size, u.directory_visible,
-             f.flat_number, w.name as wing_name, s.name as society_name, s.code as society_code
-      FROM app_user u
-      LEFT JOIN flat f ON u.flat_id = f.id
-      LEFT JOIN wing w ON f.wing_id = w.id
-      LEFT JOIN society s ON u.society_id = s.id
-      WHERE u.id = $1;
-    `, [userId]);
-    if (res.rows.length === 0) throw new NotFoundException('User not found');
-    return res.rows[0];
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(`
+        SELECT u.id, u.member_id, u.username, u.full_name, u.mobile, u.email, u.role, u.status,
+               u.language, u.font_size, u.directory_visible,
+               f.flat_number, w.name as wing_name, s.name as society_name, s.code as society_code
+        FROM app_user u
+        LEFT JOIN flat f ON u.flat_id = f.id
+        LEFT JOIN wing w ON f.wing_id = w.id
+        LEFT JOIN society s ON u.society_id = s.id
+        WHERE u.id = $1;
+      `, [userId]);
+      await client.query('COMMIT');
+      if (res.rows.length === 0) throw new NotFoundException('User not found');
+      return res.rows[0];
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async updateMyPreferences(userId: string, prefs: { language?: string; fontSize?: string; directoryVisible?: boolean }) {
@@ -844,27 +889,60 @@ export class UsersService {
     if (updates.length === 0) return { success: true };
 
     values.push(userId);
-    await pool.query(`UPDATE app_user SET ${updates.join(', ')} WHERE id = $${idx};`, values);
-    return { success: true, message: 'Preferences updated.' };
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      await client.query(`UPDATE app_user SET ${updates.join(', ')} WHERE id = $${idx};`, values);
+      await client.query('COMMIT');
+      return { success: true, message: 'Preferences updated.' };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async getLoginHistory(userId: string) {
-    const res = await pool.query(`
-      SELECT id, action, ip, device, created_at,
-             (action = 'LOGIN_SUCCESS') as success
-      FROM audit_log
-      WHERE actor_id = $1 AND action IN ('LOGIN_SUCCESS', 'LOGIN_FAILURE', 'LOGIN_LOCKOUT')
-      ORDER BY created_at DESC
-      LIMIT 25;
-    `, [userId]);
-    return res.rows;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(`
+        SELECT id, action, ip, device, created_at,
+               (action = 'LOGIN_SUCCESS') as success
+        FROM audit_log
+        WHERE actor_id = $1 AND action IN ('LOGIN_SUCCESS', 'LOGIN_FAILURE', 'LOGIN_LOCKOUT')
+        ORDER BY created_at DESC
+        LIMIT 25;
+      `, [userId]);
+      await client.query('COMMIT');
+      return res.rows;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async revokeAllUserSessions(userId: string) {
-    await pool.query(`
-      UPDATE device_session SET revoked_at = NOW()
-      WHERE user_id = $1 AND revoked_at IS NULL;
-    `, [userId]);
-    return { success: true, message: 'All active sessions revoked across all devices.' };
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      await client.query(`
+        UPDATE device_session SET revoked_at = NOW()
+        WHERE user_id = $1 AND revoked_at IS NULL;
+      `, [userId]);
+      await client.query('COMMIT');
+      return { success: true, message: 'All active sessions revoked across all devices.' };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 }
