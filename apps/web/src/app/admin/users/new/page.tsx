@@ -18,6 +18,7 @@ export default function NewUserPage() {
   const [flat, setFlat] = useState('');
   const [verifyDetail, setVerifyDetail] = useState('');
   const [directoryVisible, setDirectoryVisible] = useState(false);
+  const [customPassword, setCustomPassword] = useState('');
 
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -38,6 +39,7 @@ export default function NewUserPage() {
         flat: flat.trim(),
         verifyDetail: verifyDetail.trim() || flat.trim(),
         directoryVisible,
+        ...(customPassword.trim() ? { password: customPassword.trim() } : {}),
       });
       setCreatedResult(res);
     } catch (err: any) {
@@ -74,7 +76,9 @@ export default function NewUserPage() {
             <div className="space-y-1">
               <h3 className="text-xl font-bold text-slate-900 dark:text-white">Account Created Successfully</h3>
               <p className="text-xs text-slate-500">
-                The account has been created in <span className="font-semibold text-amber-600">INVITED</span> status. Hand over the activation code below personally.
+                {createdResult.startingPassword
+                  ? 'Account is ready for immediate sign-in. Provide the credentials below to the member on their confidential slip.'
+                  : 'Account created in INVITED status. Hand over the activation code below personally.'}
               </p>
             </div>
 
@@ -85,22 +89,41 @@ export default function NewUserPage() {
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-slate-400">Username:</span>
-                <span className="font-mono text-slate-700 dark:text-slate-300">{createdResult.user?.username}</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">{createdResult.user?.username}</span>
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-slate-400">Member ID:</span>
                 <span className="font-mono text-slate-700 dark:text-slate-300">{createdResult.user?.member_id}</span>
               </div>
-              <div className="flex justify-between text-xs pt-2 border-t border-slate-200 dark:border-slate-700">
-                <span className="text-slate-400">Activation Code:</span>
-                <span className="font-mono font-black text-teal-600 text-base tracking-widest select-all">
-                  {createdResult.activationCode}
-                </span>
-              </div>
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-400">Expires At:</span>
-                <span className="text-slate-500">{new Date(createdResult.expiresAt).toLocaleDateString()}</span>
-              </div>
+              {createdResult.startingPassword && (
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-300 dark:border-amber-700 space-y-1 my-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-200 block">
+                    Temporary Starting Password (Confidential — Shown Once)
+                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-black text-amber-900 dark:text-amber-100 text-base tracking-wider select-all">
+                      {createdResult.startingPassword}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300 pt-1">
+                    The member can sign in at <strong>/login</strong> using their Member ID/Username and this starting password. They will be prompted to set their permanent password on first login.
+                  </p>
+                </div>
+              )}
+              {createdResult.activationCode && (
+                <>
+                  <div className="flex justify-between text-xs pt-2 border-t border-slate-200 dark:border-slate-700">
+                    <span className="text-slate-400">Activation Code:</span>
+                    <span className="font-mono font-black text-teal-600 text-base tracking-widest select-all">
+                      {createdResult.activationCode}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-400">Expires At:</span>
+                    <span className="text-slate-500">{new Date(createdResult.expiresAt).toLocaleDateString()}</span>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="flex gap-3">
@@ -201,6 +224,15 @@ export default function NewUserPage() {
                   helperText="User must enter this matching detail on /activate to verify identity."
                 />
 
+                <Input
+                  label="Starting Password (Optional)"
+                  placeholder="Leave blank to auto-generate a 14-character secure starting password"
+                  type="password"
+                  value={customPassword}
+                  onChange={(e) => setCustomPassword(e.target.value)}
+                  helperText="If omitted, a high-entropy starting password will be generated and displayed once on the credential slip."
+                />
+
                 <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer pt-2">
                   <input
                     type="checkbox"
@@ -216,7 +248,7 @@ export default function NewUserPage() {
                     Cancel
                   </Button>
                   <Button type="submit" variant="primary" size="sm" isLoading={isLoading} rightIcon={<KeyRound className="w-4 h-4" />}>
-                    Create Account & Generate Code
+                    Create Account &amp; Issue Credentials
                   </Button>
                 </div>
               </form>
