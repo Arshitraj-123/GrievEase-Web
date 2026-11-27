@@ -6,6 +6,7 @@ import {
   Body,
   Res,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { ImportService } from './import.service';
@@ -19,7 +20,9 @@ import { CurrentUser, UserPayload } from '../../common/decorators/current-user.d
 @Controller('import')
 @UseGuards(JwtGuard, RolesGuard)
 export class ImportController {
-  constructor(private importService: ImportService) {}
+  constructor(
+    @Inject(ImportService) private importService: ImportService
+  ) {}
 
   @Get('template')
   @Roles('SUPER_ADMIN')

@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 
 export default function DeliveriesPage() {
-  const { t } = useAccessibility();
+  const { t, locale } = useAccessibility();
   const [tab, setTab] = useState<'EXPECTED' | 'LOGS'>('EXPECTED');
   const [expected, setExpected] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
@@ -36,6 +36,7 @@ export default function DeliveriesPage() {
   const [reference, setReference] = useState('');
   const [rule, setRule] = useState<'ALLOW_IN' | 'LEAVE_AT_GATE' | 'ASK_ME'>('LEAVE_AT_GATE');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   useEffect(() => {
     loadData();
@@ -53,26 +54,9 @@ export default function DeliveriesPage() {
       }
     } catch {
       if (tab === 'EXPECTED') {
-        setExpected([
-          {
-            id: 'exp-1',
-            company: 'Amazon',
-            reference: 'OD-9281923',
-            rule: 'LEAVE_AT_GATE',
-            status: 'EXPECTED',
-            windowFrom: new Date().toISOString(),
-            windowTo: new Date(Date.now() + 43200000).toISOString(),
-          },
-        ]);
+        setExpected([]);
       } else {
-        setLogs([
-          {
-            id: 'log-1',
-            company: 'Swiggy',
-            outcome: 'HANDED_OVER',
-            arrivedAt: new Date(Date.now() - 7200000).toISOString(),
-          },
-        ]);
+        setLogs([]);
       }
     } finally {
       setIsLoading(false);
@@ -82,6 +66,7 @@ export default function DeliveriesPage() {
   const handleCreateExpected = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setModalError(null);
     try {
       await api.createExpectedDelivery({
         company,
@@ -94,8 +79,16 @@ export default function DeliveriesPage() {
       setCompany('Amazon');
       setReference('');
       loadData();
-    } catch {}
-    setIsSubmitting(false);
+    } catch (err: any) {
+      setModalError(
+        err.message ||
+          (locale === 'hi'
+            ? 'डिलीवरी दर्ज करने में विफल। कृपया पुनः प्रयास करें।'
+            : 'Failed to record expected delivery. Please try again.')
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCollect = async (id: string) => {
@@ -256,6 +249,11 @@ export default function DeliveriesPage() {
               </h2>
 
               <form onSubmit={handleCreateExpected} className="space-y-4">
+                {modalError && (
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 font-medium">
+                    {modalError}
+                  </div>
+                )}
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                     {t.deliveries?.company || 'Delivery Company'}

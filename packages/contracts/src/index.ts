@@ -1045,7 +1045,7 @@ export const RegisterStaffSchema = z.object({
   fullName: z.string().min(2).max(150),
   staffType: StaffTypeEnum,
   mobile: z.string().regex(/^[0-9]{10}$/, 'Mobile must be 10 digits'),
-  flatId: z.string().uuid(),
+  flatId: z.string().uuid().optional(),
   photoKey: z.string().optional(),
   idProofKey: z.string().optional(),
   idProofType: StaffIdProofTypeEnum.optional(),
@@ -1058,7 +1058,7 @@ export type RegisterStaffDto = z.infer<typeof RegisterStaffSchema>;
 
 export const LinkExistingStaffSchema = z.object({
   staffId: z.string().uuid(),
-  flatId: z.string().uuid(),
+  flatId: z.string().uuid().optional(),
   schedule: z.array(StaffScheduleWindowSchema).min(1),
   consent: z.literal(true),
 });
@@ -1186,7 +1186,7 @@ export type VisitDecision = 'APPROVED' | 'DENIED' | 'TIMEOUT_DEFAULT' | 'GUARD_O
 export type ApprovalRequestStatus = 'PENDING' | 'APPROVED' | 'DENIED' | 'EXPIRED';
 
 export const CreateVisitorPassSchema = z.object({
-  flatId: z.string().uuid(),
+  flatId: z.string().uuid().optional(),
   type: z.enum(['ONE_TIME', 'RECURRING', 'GROUP', 'VEHICLE_ONLY', 'VENDOR']).default('ONE_TIME'),
   visitorName: z.string().min(2, 'Name must be at least 2 characters'),
   visitorPhone: z.string().optional(),
@@ -1297,13 +1297,13 @@ export interface ApprovalRequestItemDto {
 }
 
 // Deliveries
-export type DeliveryCompany = 'Amazon' | 'Flipkart' | 'Swiggy' | 'Zomato' | 'Other';
+export type DeliveryCompany = 'Amazon' | 'Flipkart' | 'Swiggy' | 'Zomato' | 'Blinkit' | 'Zepto' | 'BlueDart' | 'Other';
 export type DeliveryRule = 'ALLOW_IN' | 'LEAVE_AT_GATE' | 'ASK_ME';
 export type DeliveryStatus = 'EXPECTED' | 'ARRIVED' | 'HANDED_OVER' | 'LEFT_AT_GATE' | 'DENIED' | 'CANCELLED';
 
 export const CreateDeliveryExpectedSchema = z.object({
-  flatId: z.string().uuid(),
-  company: z.enum(['Amazon', 'Flipkart', 'Swiggy', 'Zomato', 'Other']),
+  flatId: z.string().uuid().optional(),
+  company: z.enum(['Amazon', 'Flipkart', 'Swiggy', 'Zomato', 'Blinkit', 'Zepto', 'BlueDart', 'Other']),
   reference: z.string().optional(),
   windowFrom: z.string(),
   windowTo: z.string(),

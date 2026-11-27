@@ -166,6 +166,75 @@ export const api = {
   markNotificationRead: (id: string) => request(`/notifications/${id}/read`, { method: 'PATCH' }),
   markAllNotificationsRead: () => request('/notifications/read-all', { method: 'POST' }),
 
+  getActivityFeed: (query?: {
+    tab?: 'needs_attention' | 'alerts' | 'all';
+    module?: string;
+    severity?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const params = new URLSearchParams();
+    if (query?.tab) params.set('tab', query.tab);
+    if (query?.module) params.set('module', query.module);
+    if (query?.severity) params.set('severity', query.severity);
+    if (query?.dateFrom) params.set('dateFrom', query.dateFrom);
+    if (query?.dateTo) params.set('dateTo', query.dateTo);
+    if (query?.page) params.set('page', query.page.toString());
+    if (query?.limit) params.set('limit', query.limit.toString());
+    return request<{
+      items: any[];
+      total: number;
+      page: number;
+      limit: number;
+      unreadCount: number;
+      unacknowledgedCount: number;
+    }>(`/notifications/feed${params.toString() ? `?${params.toString()}` : ''}`);
+  },
+  acknowledgeFeedItem: (id: string) =>
+    request<{ success: boolean; item: any }>(`/notifications/feed/${id}/ack`, { method: 'PATCH' }),
+  getDailySummary: () =>
+    request<{
+      date: string;
+      newComplaints: number;
+      escalations: number;
+      overdue: number;
+      sosAlerts: number;
+      blockedAttempts: number;
+      uncollectedDeliveries: number;
+      billsCollectedPaise: number;
+      exceptions: any[];
+    }>('/notifications/daily-summary'),
+  getRoutingRules: () =>
+    request<{ rules: any[] }>('/notifications/routing-rules'),
+  verifyRoutingPassword: (body: { password: string }) =>
+    request<{ verified: boolean }>('/notifications/routing-rules/verify-password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateRoutingRule: (id: string, body: { mode?: string; enabled?: boolean; password?: string }) =>
+    request<{ rule: any }>(`/notifications/routing-rules/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  restoreDefaultRoutingRules: (body: { password?: string }) =>
+    request<{ success: boolean; count: number }>('/notifications/routing-rules/restore-defaults', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  previewRouting: (eventType: string) =>
+    request<{ eventType: string; rules: any[]; recipients: any[] }>(
+      `/notifications/routing-preview?eventType=${encodeURIComponent(eventType)}`
+    ),
+  getUserNotificationPreferences: () =>
+    request<{ preferences: any[] }>('/notifications/preferences'),
+  setUserNotificationPreference: (body: { eventType: string; mute: boolean }) =>
+    request<{ preference: any }>('/notifications/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+
   // 7. Grievances (Resident)
   submitGrievance: (body: any) => request('/grievances', { method: 'POST', body: JSON.stringify(body) }),
   listMyGrievances: (statusFilter?: string) =>

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { useAccessibility } from '@/components/AccessibilityProvider';
 import { api } from '@/lib/api-client';
 import { formatPaise } from '@grievease/contracts';
@@ -164,109 +165,93 @@ function ResidentDisputesContent() {
         )}
 
         {/* Report Issue Modal */}
-        {modalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-            <form
-              onSubmit={handleSubmit}
-              className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800 shadow-xl"
-            >
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                {t.billing.reportIssue}
-              </h2>
-              <p className="text-xs text-slate-500">
-                This report is routed directly to the Chairman and Committee (bypassing the collector) for anti-fraud review.
-              </p>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Type of Discrepancy *
-                </label>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setKind('ENTRY_WRONG')}
-                    className={`p-3 rounded-xl border text-left font-semibold min-h-[44px] ${
-                      kind === 'ENTRY_WRONG'
-                        ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200'
-                        : 'border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    {t.billing.disputeWrongEntry}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setKind('PAID_NOT_RECORDED')}
-                    className={`p-3 rounded-xl border text-left font-semibold min-h-[44px] ${
-                      kind === 'PAID_NOT_RECORDED'
-                        ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200'
-                        : 'border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    {t.billing.disputePaidNotRecorded}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Claim Amount (₹)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder="e.g. 3850.00"
-                    value={claimAmount}
-                    onChange={(e) => setClaimAmount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Date Paid / Handed Over
-                  </label>
-                  <input
-                    type="date"
-                    value={claimDate}
-                    onChange={(e) => setClaimDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Explanation * (min 10 characters)
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Explain when cash was handed over, to whom, or what is incorrect..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs min-h-[44px]"
-                />
-              </div>
-
-              <div className="flex gap-2 justify-end pt-2">
+        <ModalShell
+          isOpen={modalOpen}
+          onClose={() => setModalOpen(false)}
+          title={t.billing.reportIssue}
+          subtitle="This report is routed directly to the Chairman and Committee (bypassing the collector) for anti-fraud review."
+          icon={<AlertTriangle className="w-5 h-5 text-amber-500" />}
+          isSaving={submitting}
+          saveLabel="Submit to Committee"
+          cancelLabel="Cancel"
+          savingLabel="Submitting..."
+          saveDisabled={note.trim().length < 10}
+          onSave={handleSubmit}
+          maxWidth="520px"
+        >
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Type of Discrepancy *
+              </label>
+              <div className="grid grid-cols-2 gap-2 text-xs">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 min-h-[44px]"
+                  onClick={() => setKind('ENTRY_WRONG')}
+                  className={`p-3 rounded-xl border text-left font-semibold min-h-[44px] transition ${
+                    kind === 'ENTRY_WRONG'
+                      ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                  }`}
                 >
-                  Cancel
+                  {t.billing.disputeWrongEntry}
                 </button>
                 <button
-                  type="submit"
-                  disabled={submitting || note.trim().length < 10}
-                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold disabled:opacity-50 min-h-[44px]"
+                  type="button"
+                  onClick={() => setKind('PAID_NOT_RECORDED')}
+                  className={`p-3 rounded-xl border text-left font-semibold min-h-[44px] transition ${
+                    kind === 'PAID_NOT_RECORDED'
+                      ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                  }`}
                 >
-                  {submitting ? 'Submitting...' : 'Submit to Committee'}
+                  {t.billing.disputePaidNotRecorded}
                 </button>
               </div>
-            </form>
-          </div>
-        )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Claim Amount (₹)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="e.g. 3850.00"
+                  value={claimAmount}
+                  onChange={(e) => setClaimAmount(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white min-h-[44px]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Date Paid / Handed Over
+                </label>
+                <input
+                  type="date"
+                  value={claimDate}
+                  onChange={(e) => setClaimDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white min-h-[44px]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Explanation * (min 10 characters)
+              </label>
+              <textarea
+                required
+                rows={3}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Explain when cash was handed over, to whom, or what is incorrect..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs min-h-[44px]"
+              />
+            </div>
+          </form>
+        </ModalShell>
       </div>
     </ShellLayout>
   );

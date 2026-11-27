@@ -7,7 +7,7 @@ const ADMIN_ROLES = ['SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN', 'GOVER
 const PUBLIC_LOCALE_ROUTES = [
   '/', '/features', '/how-it-works', '/about', '/faq', '/contact',
   '/transparency', '/download', '/privacy', '/terms', '/testimonials',
-  '/data-deletion', '/track',
+  '/cookies', '/data-deletion', '/track',
 ];
 
 function parseJwtPayload(token: string): any | null {
@@ -84,6 +84,7 @@ export function middleware(request: NextRequest) {
     pathname.startsWith('/privacy') ||
     pathname.startsWith('/terms') ||
     pathname.startsWith('/testimonials') ||
+    pathname.startsWith('/cookies') ||
     pathname.startsWith('/data-deletion') ||
     pathname.startsWith('/track') ||
     pathname.startsWith('/offline') ||

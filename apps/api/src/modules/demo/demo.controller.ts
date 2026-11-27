@@ -1,11 +1,13 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Post, UseGuards, Inject } from '@nestjs/common';
 import { DemoSecurityGuard } from './demo.guard';
 import { DemoService } from './demo.service';
 
 @Controller('demo')
 @UseGuards(DemoSecurityGuard)
 export class DemoController {
-  constructor(private demoService: DemoService) {}
+  constructor(
+    @Inject(DemoService) private demoService: DemoService
+  ) {}
 
   @Post('reset-clock')
   async resetClock() {

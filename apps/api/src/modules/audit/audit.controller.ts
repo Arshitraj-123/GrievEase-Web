@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, Res, UseGuards, Inject } from '@nestjs/common';
 import { Response } from 'express';
 import { AuditService } from './audit.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -9,7 +9,9 @@ import { CurrentUser, UserPayload } from '../../common/decorators/current-user.d
 @Controller('audit')
 @UseGuards(JwtGuard, RolesGuard)
 export class AuditController {
-  constructor(private auditService: AuditService) {}
+  constructor(
+    @Inject(AuditService) private auditService: AuditService
+  ) {}
 
   @Get()
   @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'GOVERNING_BODY')

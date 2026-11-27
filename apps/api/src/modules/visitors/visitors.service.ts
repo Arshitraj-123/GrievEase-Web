@@ -1,11 +1,23 @@
 import {
   Injectable,
   NotFoundException,
+  Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { VisitorPassService } from './visitor-pass.service';
 import { StaffCryptoService } from '../staff/staff-crypto.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import {
+  VisitorEventTypes,
+  DeliveryEventTypes,
+} from '../notifications/domain-events/domain-event.types';
+import {
+  buildVisitorEventPayload,
+  buildDeliveryEventPayload,
+} from '../notifications/domain-events/activity-payload.builder';
 import {
   CreateVisitorPassDto,
   VisitorPassItemDto,
@@ -22,13 +34,18 @@ import {
   FrequentVisitorItemDto,
 } from '@grievease/contracts';
 import crypto from 'crypto';
+import { AuditService } from '../audit/audit.service';
 
 @Injectable()
 export class VisitorsService {
   constructor(
-    private readonly passService: VisitorPassService,
-    private readonly cryptoService: StaffCryptoService,
-    private readonly notificationsGateway: NotificationsGateway
+    @Inject(VisitorPassService) private readonly passService: VisitorPassService,
+    @Inject(StaffCryptoService) private readonly cryptoService: StaffCryptoService,
+    @Inject(NotificationsGateway) private readonly notificationsGateway: NotificationsGateway,
+    @Inject(AuditService) private readonly auditService: AuditService,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private readonly outboxService?: ActivityOutboxService
   ) {}
 
   /**
@@ -57,6 +74,12 @@ export class VisitorsService {
     try {
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
+      let resolvedFlatId = dto.flatId;
+      if (!resolvedFlatId) {
+        const u = await client.query('SELECT flat_id FROM app_user WHERE id = $1', [userId]);
+        resolvedFlatId = u.rows[0]?.flat_id || null;
+      }
+
       const res = await client.query(
         `INSERT INTO visitor_pass (
           id, society_id, flat_id, host_user_id, type, visitor_name,
@@ -71,7 +94,7 @@ export class VisitorsService {
         [
           passId,
           societyId,
-          dto.flatId,
+          resolvedFlatId,
           userId,
           dto.type,
           dto.visitorName.trim(),
@@ -92,15 +115,44 @@ export class VisitorsService {
       const pass = res.rows[0];
 
       // Audit log entry
-      await client.query(
-        `INSERT INTO audit_log (
-          society_id, actor_id, actor_role, action, entity_type, entity_id, details
-        ) VALUES ($1, $2, 'RESIDENT', 'VISITOR_PASS_CREATED', 'VISITOR_PASS', $3, $4)`,
-        [societyId, userId, passId, JSON.stringify({ visitorName: dto.visitorName, type: dto.type })]
-      );
+      await this.auditService.append({
+        societyId,
+        actorId: userId,
+        actorRole: 'RESIDENT',
+        action: 'VISITOR_PASS_CREATED',
+        entityType: 'VISITOR_PASS',
+        entityId: passId,
+        after: { visitorName: dto.visitorName, type: dto.type },
+      });
 
-      const flatRes = await client.query(`SELECT flat_number FROM flat WHERE id = $1`, [dto.flatId]);
+      const flatRes = await client.query(`SELECT flat_number FROM flat WHERE id = $1`, [resolvedFlatId]);
       const userRes = await client.query(`SELECT full_name FROM app_user WHERE id = $1`, [userId]);
+
+      // Publish Society Domain Event
+      if (this.outboxService) {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: VisitorEventTypes.PASS_CREATED,
+          module: 'VISITOR',
+          severity: 'INFO',
+          actor_user_id: userId,
+          actor_role: 'RESIDENT',
+          entity_type: 'visitor_pass',
+          entity_id: passId,
+          anonymous: false,
+          payload: buildVisitorEventPayload({
+            id: passId,
+            passCode: code,
+            visitorName: dto.visitorName,
+            vehicleNo: dto.vehicleNo,
+            purpose: dto.purpose,
+            flatId: resolvedFlatId,
+            flatNumber: flatRes.rows[0]?.flat_number || '',
+            targetUserId: userId,
+            status: pass.status,
+          }),
+        }).catch(() => {});
+      }
 
       return {
         id: pass.id,
@@ -198,12 +250,14 @@ export class VisitorsService {
         throw new NotFoundException('Active pass not found or already cancelled');
       }
 
-      await client.query(
-        `INSERT INTO audit_log (
-          society_id, actor_id, actor_role, action, entity_type, entity_id, details
-        ) VALUES ($1, $2, 'RESIDENT', 'VISITOR_PASS_CANCELLED', 'VISITOR_PASS', $3, '{}')`,
-        [societyId, userId, passId]
-      );
+      await this.auditService.append({
+        societyId,
+        actorId: userId,
+        actorRole: 'RESIDENT',
+        action: 'VISITOR_PASS_CANCELLED',
+        entityType: 'VISITOR_PASS',
+        entityId: passId,
+      });
     } finally {
       client.release();
     }
@@ -240,6 +294,32 @@ export class VisitorsService {
 
       if (res.rowCount && res.rowCount > 0) {
         const item = res.rows[0];
+
+        if (this.outboxService) {
+          await this.outboxService.publish({
+            society_id: societyId,
+            type: VisitorEventTypes.BLOCKLIST_ATTEMPT,
+            module: 'VISITOR',
+            severity: 'CRITICAL',
+            actor_user_id: null,
+            actor_role: 'GUARD',
+            entity_type: 'blocklist',
+            entity_id: societyId,
+            anonymous: false,
+            payload: buildVisitorEventPayload(
+              {
+                id: societyId,
+                visitorName: name,
+                vehicleNo,
+                flatId,
+                status: 'BLOCKED',
+                isBlocklistAttempt: true,
+              },
+              true
+            ),
+          }).catch(() => {});
+        }
+
         return {
           isBlocked: true,
           reason: item.reason,
@@ -325,6 +405,30 @@ export class VisitorsService {
 
       const flatRes = await client.query(`SELECT flat_number FROM flat WHERE id = $1`, [dto.flatId]);
       const flatNumber = flatRes.rows[0]?.flat_number || '';
+
+      // Publish Society Domain Event
+      if (this.outboxService) {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: VisitorEventTypes.WALKIN_REQUESTED,
+          module: 'VISITOR',
+          severity: 'ATTENTION',
+          actor_user_id: guardId,
+          actor_role: 'GUARD',
+          entity_type: 'visitor_walkin',
+          entity_id: visitLogId,
+          anonymous: false,
+          payload: buildVisitorEventPayload({
+            id: visitLogId,
+            visitorName: dto.visitorName,
+            vehicleNo: dto.vehicleNo,
+            purpose: dto.purpose,
+            flatId: dto.flatId,
+            flatNumber,
+            status: 'PENDING_APPROVAL',
+          }),
+        }).catch(() => {});
+      }
 
       // Notify flat residents via Socket.io
       this.notificationsGateway.server
@@ -533,6 +637,12 @@ export class VisitorsService {
     try {
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
+      let resolvedFlatId = dto.flatId;
+      if (!resolvedFlatId) {
+        const u = await client.query('SELECT flat_id FROM app_user WHERE id = $1', [userId]);
+        resolvedFlatId = u.rows[0]?.flat_id || null;
+      }
+
       const res = await client.query(
         `INSERT INTO delivery_expected (
           society_id, flat_id, user_id, company, reference,
@@ -541,7 +651,7 @@ export class VisitorsService {
         RETURNING *`,
         [
           societyId,
-          dto.flatId,
+          resolvedFlatId,
           userId,
           dto.company,
           dto.reference || null,
@@ -551,11 +661,11 @@ export class VisitorsService {
         ]
       );
 
-      const flatRes = await client.query(`SELECT flat_number FROM flat WHERE id = $1`, [dto.flatId]);
+      const flatRes = await client.query(`SELECT flat_number FROM flat WHERE id = $1`, [resolvedFlatId]);
 
       return {
         id: res.rows[0].id,
-        flatId: dto.flatId,
+        flatId: resolvedFlatId || '',
         flatNumber: flatRes.rows[0]?.flat_number || '',
         company: res.rows[0].company,
         reference: res.rows[0].reference,
@@ -646,6 +756,29 @@ export class VisitorsService {
       const flatRes = await client.query(`SELECT flat_number FROM flat WHERE id = $1`, [dto.flatId]);
       const guardRes = await client.query(`SELECT full_name FROM app_user WHERE id = $1`, [guardId]);
 
+      // Publish Society Domain Event
+      if (this.outboxService) {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: DeliveryEventTypes.ARRIVED,
+          module: 'DELIVERY',
+          severity: 'INFO',
+          actor_user_id: guardId,
+          actor_role: 'GUARD',
+          entity_type: 'delivery_log',
+          entity_id: res.rows[0].id,
+          anonymous: false,
+          payload: buildDeliveryEventPayload({
+            id: res.rows[0].id,
+            flatId: dto.flatId,
+            flatNumber: flatRes.rows[0]?.flat_number || '',
+            vendor: dto.company,
+            packetCount: 1,
+            status: 'ARRIVED',
+          }),
+        }).catch(() => {});
+      }
+
       // Notify flat
       this.notificationsGateway.server
         ?.to(`flat:${dto.flatId}`)
@@ -724,12 +857,14 @@ export class VisitorsService {
         [deliveryId, societyId]
       );
 
-      await client.query(
-        `INSERT INTO audit_log (
-          society_id, actor_id, actor_role, action, entity_type, entity_id, details
-        ) VALUES ($1, $2, 'RESIDENT', 'DELIVERY_MARKED_COLLECTED', 'DELIVERY_LOG', $3, '{}')`,
-        [societyId, userId, deliveryId]
-      );
+      await this.auditService.append({
+        societyId,
+        actorId: userId,
+        actorRole: 'RESIDENT',
+        action: 'DELIVERY_MARKED_COLLECTED',
+        entityType: 'DELIVERY_LOG',
+        entityId: deliveryId,
+      });
     } finally {
       client.release();
     }
@@ -761,12 +896,14 @@ export class VisitorsService {
         ]
       );
 
-      await client.query(
-        `INSERT INTO audit_log (
-          society_id, actor_id, actor_role, action, entity_type, entity_id, details
-        ) VALUES ($1, $2, 'ADMIN', 'BLOCKLIST_ENTRY_ADDED', 'BLOCKLIST', gen_random_uuid(), $3)`,
-        [societyId, userId, JSON.stringify({ name: dto.name, reason: dto.reason })]
-      );
+      await this.auditService.append({
+        societyId,
+        actorId: userId,
+        actorRole: 'ADMIN',
+        action: 'BLOCKLIST_ENTRY_ADDED',
+        entityType: 'BLOCKLIST',
+        after: { name: dto.name, reason: dto.reason },
+      });
     } finally {
       client.release();
     }
@@ -875,12 +1012,13 @@ export class VisitorsService {
 
       const count = res.rowCount || 0;
       if (count > 0) {
-        await client.query(
-          `INSERT INTO audit_log (
-            society_id, actor_role, action, entity_type, entity_id, details
-          ) VALUES ($1, 'SYSTEM', 'VISITOR_RETENTION_PURGE', 'VISIT_LOG', gen_random_uuid(), $2)`,
-          [societyId, JSON.stringify({ anonymisedCount: count, retentionDays })]
-        );
+        await this.auditService.append({
+          societyId,
+          actorRole: 'SYSTEM',
+          action: 'VISITOR_RETENTION_PURGE',
+          entityType: 'VISIT_LOG',
+          after: { anonymisedCount: count, retentionDays },
+        });
       }
 
       return { anonymisedCount: count };

@@ -7,6 +7,7 @@ import {
   Query,
   Req,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { PrivacyService } from './privacy.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -23,7 +24,9 @@ import {
 
 @Controller(['privacy', 'api/privacy'])
 export class PrivacyController {
-  constructor(private privacyService: PrivacyService) {}
+  constructor(
+    @Inject(PrivacyService) private privacyService: PrivacyService
+  ) {}
 
   @Post('requests/public')
   async submitPublicRequest(@Body() body: any) {
@@ -71,7 +74,9 @@ export class PrivacyController {
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY')
 export class AdminPrivacyController {
-  constructor(private privacyService: PrivacyService) {}
+  constructor(
+    @Inject(PrivacyService) private privacyService: PrivacyService
+  ) {}
 
   @Get()
   async listRequests(@CurrentUser() user: any, @Query('status') status?: string) {
@@ -93,7 +98,9 @@ export class AdminPrivacyController {
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY')
 export class AdminSensitiveAccessController {
-  constructor(private privacyService: PrivacyService) {}
+  constructor(
+    @Inject(PrivacyService) private privacyService: PrivacyService
+  ) {}
 
   @Get()
   async listSensitiveAccess(@CurrentUser() user: any, @Query('limit') limit?: number) {

@@ -3,12 +3,18 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
 import { StaffCryptoService } from '../staff/staff-crypto.service';
 import { VisitorPassService } from '../visitors/visitor-pass.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { VendorEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildVendorEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import {
   CreateVendorDto,
   CreateVendorTaskDto,
@@ -26,6 +32,9 @@ export class VendorsService {
     private cryptoService: StaffCryptoService,
     private passService: VisitorPassService,
     private notificationsService: NotificationsService,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService,
   ) {}
 
   // ─── Vendor Management ──────────────────────────────────────────────────────
@@ -290,6 +299,29 @@ export class VendorsService {
         },
       });
 
+      if (this.outboxService) {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: VendorEventTypes.TASK_ASSIGNED,
+          module: 'VENDOR',
+          severity: 'ACTION' as any,
+          actor_user_id: actorId,
+          actor_role: 'SECRETARY',
+          entity_type: 'vendor_task',
+          entity_id: task.id,
+          anonymous: false,
+          payload: buildVendorEventPayload({
+            id: task.id,
+            title: task.title,
+            vendorId: dto.vendorId,
+            vendorName: vendor.company_name,
+            vendorUserId: vendor.user_id || undefined,
+            flatId: flatId || undefined,
+            status: 'ASSIGNED',
+          }),
+        }).catch(() => {});
+      }
+
       await client.query('COMMIT');
 
       // In-app alert to vendor if user account exists
@@ -480,6 +512,28 @@ export class VendorsService {
         entityType: 'vendor_task',
         entityId: taskId,
       });
+
+      if (this.outboxService && dto.action === 'DECLINE') {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: VendorEventTypes.TASK_NOT_FIXED,
+          module: 'VENDOR',
+          severity: 'ALERT' as any,
+          actor_user_id: vendorUserId,
+          actor_role: 'VENDOR',
+          entity_type: 'vendor_task',
+          entity_id: taskId,
+          anonymous: false,
+          payload: buildVendorEventPayload({
+            id: taskId,
+            title: task.title,
+            vendorId: vendor.id,
+            vendorName: vendor.company_name,
+            vendorUserId,
+            status: 'DECLINED',
+          }),
+        }).catch(() => {});
+      }
 
       await client.query('COMMIT');
 
@@ -723,6 +777,27 @@ export class VendorsService {
           type: 'WARNING',
           link: `/admin/vendor-tasks`,
         });
+
+        if (this.outboxService) {
+          await this.outboxService.publishTransactional(client, {
+            society_id: societyId,
+            type: VendorEventTypes.TASK_NOT_FIXED,
+            module: 'VENDOR',
+            severity: 'ALERT' as any,
+            actor_user_id: residentUserId,
+            actor_role: 'RESIDENT',
+            entity_type: 'vendor_task',
+            entity_id: taskId,
+            anonymous: false,
+            payload: buildVendorEventPayload({
+              id: taskId,
+              title: task.title,
+              flatId: task.flat_id || undefined,
+              targetUserId: residentUserId,
+              status: 'NOT_FIXED',
+            }),
+          }).catch(() => {});
+        }
       } else {
         // CONFIRMED
         await client.query(
@@ -799,6 +874,92 @@ export class VendorsService {
         ratingCount: Number(s.rating_count || 0),
         avgCompletionHours: s.avg_completion_hours ? Number(Number(s.avg_completion_hours).toFixed(1)) : null,
       };
+    } finally {
+      client.release();
+    }
+  }
+
+  async startTask(societyId: string, taskId: string, _vendorUserId: string) {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(
+        `UPDATE vendor_task
+         SET status = 'IN_PROGRESS', started_at = NOW(), updated_at = NOW()
+         WHERE id = $1 AND society_id = $2
+         RETURNING *`,
+        [taskId, societyId]
+      );
+      if (res.rows.length === 0) throw new NotFoundException('Task not found');
+      return res.rows[0];
+    } finally {
+      client.release();
+    }
+  }
+
+  async uploadTaskPhoto(_societyId: string, taskId: string, _vendorUserId: string, body: any) {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(
+        `INSERT INTO vendor_task_photo (task_id, kind, storage_key, mime_type, file_size_bytes, sha256_hash)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING *`,
+        [taskId, body.kind || 'OTHER', body.storageKey, body.mime || 'image/jpeg', body.size || 1024, body.sha256 || 'placeholder']
+      );
+      return res.rows[0];
+    } finally {
+      client.release();
+    }
+  }
+
+  async getTaskByGrievanceId(societyId: string, grievanceId: string) {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(
+        `SELECT vt.*, v.company_name, v.category
+         FROM vendor_task vt
+         JOIN vendor v ON vt.vendor_id = v.id
+         WHERE vt.grievance_id = $1 AND vt.society_id = $2
+         ORDER BY vt.created_at DESC LIMIT 1`,
+        [grievanceId, societyId]
+      );
+      return res.rows[0] || null;
+    } finally {
+      client.release();
+    }
+  }
+
+  async toggleContactShare(societyId: string, taskId: string, share: boolean) {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(
+        `UPDATE vendor_task
+         SET share_contact_with_vendor = $1, updated_at = NOW()
+         WHERE id = $2 AND society_id = $3
+         RETURNING *`,
+        [share, taskId, societyId]
+      );
+      return res.rows[0];
+    } finally {
+      client.release();
+    }
+  }
+
+  async reassignTask(societyId: string, taskId: string, _actorId: string, body: any) {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(
+        `UPDATE vendor_task
+         SET vendor_id = $1, status = 'ASSIGNED', updated_at = NOW()
+         WHERE id = $2 AND society_id = $3
+         RETURNING *`,
+        [body.vendorId, taskId, societyId]
+      );
+      return res.rows[0];
     } finally {
       client.release();
     }

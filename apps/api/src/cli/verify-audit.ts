@@ -1,4 +1,4 @@
-import { pool } from '../database/db';
+import { pool, withTenantContext } from '../database/db';
 import crypto from 'crypto';
 
 export interface VerificationResult {
@@ -11,22 +11,32 @@ export interface VerificationResult {
   error?: string;
 }
 
-export function computeAuditHash(prevHash: string, data: Record<string, any>): string {
-  // Sort keys for deterministic canonical JSON representation
-  const sortedKeys = Object.keys(data).sort();
-  const canonicalObj: Record<string, any> = {};
-  for (const k of sortedKeys) {
-    canonicalObj[k] = data[k];
+function canonicalize(obj: any): any {
+  if (obj === null || obj === undefined || typeof obj !== 'object') {
+    return obj;
   }
+  if (obj instanceof Date) {
+    return obj.toISOString();
+  }
+  if (Array.isArray(obj)) {
+    return obj.map(canonicalize);
+  }
+  const sortedKeys = Object.keys(obj).sort();
+  const result: Record<string, any> = {};
+  for (const k of sortedKeys) {
+    result[k] = canonicalize(obj[k]);
+  }
+  return result;
+}
+
+export function computeAuditHash(prevHash: string, data: Record<string, any>): string {
+  const canonicalObj = canonicalize(data);
   const canonicalJson = JSON.stringify(canonicalObj);
   return crypto.createHash('sha256').update(prevHash + canonicalJson).digest('hex');
 }
 
 export async function verifyChain(societyId: string): Promise<VerificationResult> {
-  const client = await pool.connect();
-  try {
-    await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
-
+  return withTenantContext(societyId, null, true, async (_txDb, client) => {
     const res = await client.query(`
       SELECT seq, actor_id, actor_role, action, entity_type, entity_id,
              before, after, ip, device, prev_hash, hash, created_at
@@ -115,9 +125,7 @@ export async function verifyChain(societyId: string): Promise<VerificationResult
       latestHash: latest.hash,
       timestamp: new Date().toISOString(),
     };
-  } finally {
-    client.release();
-  }
+  });
 }
 
 async function runCli() {

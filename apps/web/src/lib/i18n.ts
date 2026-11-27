@@ -12,6 +12,9 @@ export type NotificationsTranslations = TranslationStructure['notifications'];
 export type SettingsTranslations = TranslationStructure['settings'];
 export type PwaTranslations = TranslationStructure['pwa'];
 export type OfflineTranslations = TranslationStructure['offline'];
+export type AmenitiesTranslations = TranslationStructure['amenities'];
+export type ModalTranslations = TranslationStructure['modal'];
+export type AdminAmenitiesTranslations = TranslationStructure['adminAmenities'];
 
 export const dictionaries: Record<Locale, TranslationStructure> = {
   en: enLocale,

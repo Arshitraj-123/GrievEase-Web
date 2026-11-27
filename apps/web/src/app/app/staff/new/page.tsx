@@ -33,7 +33,7 @@ const DAYS_OF_WEEK = [
 
 export default function RegisterStaffPage() {
   const router = useRouter();
-  const { t } = useAccessibility();
+  const { t, locale } = useAccessibility();
 
   // Form states
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -138,8 +138,12 @@ export default function RegisterStaffPage() {
 
       router.push('/app/staff');
     } catch (err: any) {
-      // If mock/demo or already linked
-      router.push('/app/staff');
+      setErrorMsg(
+        err.message ||
+          (locale === 'hi'
+            ? 'स्टाफ पंजीकरण में विफल। कृपया पुनः प्रयास करें।'
+            : 'Failed to register domestic staff. Please try again.')
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -148,6 +152,7 @@ export default function RegisterStaffPage() {
   const handleLinkExisting = async () => {
     if (!duplicateStaff) return;
     setIsSubmitting(true);
+    setErrorMsg(null);
     try {
       await api.linkExistingStaff({
         staffId: duplicateStaff.id,
@@ -156,8 +161,15 @@ export default function RegisterStaffPage() {
         consent: true,
       });
       router.push('/app/staff');
-    } catch {
-      router.push('/app/staff');
+    } catch (err: any) {
+      setErrorMsg(
+        err.message ||
+          (locale === 'hi'
+            ? 'स्टाफ लिंक करने में विफल।'
+            : 'Failed to link staff to your flat.')
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

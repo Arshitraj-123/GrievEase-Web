@@ -5,10 +5,16 @@ import {
   ForbiddenException,
   OnModuleInit,
   OnModuleDestroy,
+  Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { StaffEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildStaffEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import { AppStorageService } from '../storage/storage.service';
 import { StaffCryptoService } from './staff-crypto.service';
 import { StaffPassService } from './staff-pass.service';
@@ -35,7 +41,10 @@ export class StaffService implements OnModuleInit, OnModuleDestroy {
     private notificationsService: NotificationsService,
     private storageService: AppStorageService,
     private cryptoService: StaffCryptoService,
-    private passService: StaffPassService
+    private passService: StaffPassService,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService
   ) {}
 
   onModuleInit() {
@@ -117,6 +126,29 @@ export class StaffService implements OnModuleInit, OnModuleDestroy {
           staff_id, flat_id, added_by, schedule, entry_allowed
         ) VALUES ($1, $2, $3, $4, TRUE);
       `, [staffId, dto.flatId, userId, JSON.stringify(dto.schedule)]);
+
+      if (this.outboxService) {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: StaffEventTypes.REGISTERED,
+          module: 'STAFF',
+          severity: 'ACTION' as any,
+          actor_user_id: userId,
+          actor_role: 'RESIDENT',
+          entity_type: 'domestic_staff',
+          entity_id: staffId,
+          anonymous: false,
+          payload: buildStaffEventPayload({
+            id: staffId,
+            staffName: dto.fullName,
+            roleTitle: dto.staffType,
+            status: 'PENDING_VERIFICATION',
+            hasIdProof: Boolean(dto.idProofKey),
+            docType: dto.idProofType || 'ID_PROOF',
+            targetUserId: userId,
+          }),
+        }).catch(() => {});
+      }
 
       await client.query('COMMIT');
 
@@ -241,6 +273,27 @@ export class StaffService implements OnModuleInit, OnModuleDestroy {
         `, [staffId, passSerial, tokenHash, validTo, userId]);
       }
 
+      if (this.outboxService && dto.status === 'VERIFIED') {
+        const staffRes = await client.query('SELECT full_name, staff_type FROM domestic_staff WHERE id = $1', [staffId]);
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: StaffEventTypes.VERIFIED,
+          module: 'STAFF',
+          severity: 'INFO',
+          actor_user_id: userId,
+          actor_role: 'SECRETARY',
+          entity_type: 'domestic_staff',
+          entity_id: staffId,
+          anonymous: false,
+          payload: buildStaffEventPayload({
+            id: staffId,
+            staffName: staffRes.rows[0]?.full_name || 'Staff',
+            roleTitle: staffRes.rows[0]?.staff_type,
+            status: 'VERIFIED',
+          }),
+        }).catch(() => {});
+      }
+
       await client.query('COMMIT');
 
       await this.auditService.append({
@@ -288,6 +341,27 @@ export class StaffService implements OnModuleInit, OnModuleDestroy {
         SET status = 'REVOKED'
         WHERE staff_id = $1 AND status = 'ACTIVE';
       `, [staffId]);
+
+      if (this.outboxService) {
+        const staffRes = await client.query('SELECT full_name, staff_type FROM domestic_staff WHERE id = $1', [staffId]);
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: StaffEventTypes.BLOCKED,
+          module: 'STAFF',
+          severity: 'ATTENTION',
+          actor_user_id: userId,
+          actor_role: 'SECRETARY',
+          entity_type: 'domestic_staff',
+          entity_id: staffId,
+          anonymous: false,
+          payload: buildStaffEventPayload({
+            id: staffId,
+            staffName: staffRes.rows[0]?.full_name || 'Staff',
+            roleTitle: staffRes.rows[0]?.staff_type,
+            status: 'BLOCKED',
+          }),
+        }).catch(() => {});
+      }
 
       await client.query('COMMIT');
 

@@ -1,10 +1,16 @@
 import {
   Injectable,
   NotFoundException,
+  Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { StaffPassService } from '../staff/staff-pass.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { GuardEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildGuardEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import {
   GuardProfileDto,
   ShiftItemDto,
@@ -25,7 +31,10 @@ export class GuardsService {
 
   constructor(
     private readonly staffPassService: StaffPassService,
-    private readonly notificationsGateway: NotificationsGateway
+    private readonly notificationsGateway: NotificationsGateway,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService,
   ) {}
 
   // ============================================================================
@@ -404,6 +413,28 @@ export class GuardsService {
             severity: r.severity,
             description: r.description,
           });
+      }
+
+      if (this.outboxService) {
+        await this.outboxService.publish({
+          society_id: societyId,
+          type: GuardEventTypes.INCIDENT_LOGGED,
+          module: 'GUARD',
+          severity: dto.severity === 'CRITICAL' ? 'CRITICAL' : 'ATTENTION',
+          actor_user_id: guardId,
+          actor_role: 'GUARD',
+          entity_type: 'incident_log',
+          entity_id: r.id,
+          anonymous: false,
+          payload: buildGuardEventPayload({
+            id: r.id,
+            incidentType: r.type,
+            severity: r.severity,
+            guardId,
+            guardName: guardRes.rows[0]?.full_name || 'Guard',
+            description: r.description,
+          }),
+        }).catch(() => {});
       }
 
       return {

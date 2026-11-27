@@ -6,11 +6,17 @@ import {
   ForbiddenException,
   OnModuleInit,
   OnModuleDestroy,
+  Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { AmenityEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildAmenityEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import { BookingPassService } from './booking-pass.service';
 import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
@@ -29,6 +35,9 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
     private notificationsService: NotificationsService,
     private gateway: NotificationsGateway,
     private bookingPassService: BookingPassService,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService,
   ) {}
 
   async onModuleInit() {
@@ -303,6 +312,17 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
+      let effectiveFlatId = flatId;
+      if (!effectiveFlatId) {
+        const uRes = await client.query(`SELECT flat_id FROM app_user WHERE id = $1`, [userId]);
+        effectiveFlatId = uRes.rows[0]?.flat_id;
+      }
+      if (!effectiveFlatId) {
+        const fRes = await client.query(`SELECT id FROM flat WHERE society_id = $1 LIMIT 1`, [societyId]);
+        effectiveFlatId = fRes.rows[0]?.id;
+      }
+      flatId = effectiveFlatId;
+
       // Step 1: Amenity active
       const amenityRes = await client.query(
         `SELECT * FROM amenity WHERE id = $1 AND society_id = $2`,
@@ -399,12 +419,12 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
 
       // Step 8: Optional dues rule
       const dueRuleRes = await client.query(
-        `SELECT setting_value FROM society_setting
-         WHERE society_id = $1 AND setting_key = 'block_booking_if_overdue_days'`,
+        `SELECT value FROM society_setting
+         WHERE society_id = $1 AND key = 'block_booking_if_overdue_days'`,
         [societyId],
       );
-      if (dueRuleRes.rows.length > 0 && dueRuleRes.rows[0].setting_value !== 'OFF' && !dto.overrideDues) {
-        const overdueDays = Number(dueRuleRes.rows[0].setting_value);
+      if (dueRuleRes.rows.length > 0 && dueRuleRes.rows[0].value !== 'OFF' && !dto.overrideDues) {
+        const overdueDays = Number(dueRuleRes.rows[0].value);
         const overdueCheck = await client.query(
           `SELECT COUNT(*) AS cnt FROM bill
            WHERE flat_id = $1 AND society_id = $2
@@ -553,6 +573,29 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
           message: `A booking for ${amenity.name_en} requires your approval.`,
           type: 'INFO', link: `/admin/bookings/${bookingId}`,
         });
+
+        if (this.outboxService) {
+          await this.outboxService.publishTransactional(client, {
+            society_id: societyId,
+            type: AmenityEventTypes.APPROVAL_NEEDED,
+            module: 'AMENITY',
+            severity: 'ACTION' as any,
+            actor_user_id: userId,
+            actor_role: 'RESIDENT',
+            entity_type: 'booking',
+            entity_id: bookingId,
+            anonymous: false,
+            payload: buildAmenityEventPayload({
+              id: bookingId,
+              amenityId: dto.amenityId,
+              amenityName: amenity.name_en,
+              flatId,
+              targetUserId: userId,
+              feePaise,
+              status: initialStatus,
+            }),
+          }).catch(() => {});
+        }
       }
 
       await client.query('COMMIT');
@@ -853,6 +896,30 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
         after: { reason, cancellationFeePaise, isFreeCancellation },
       });
 
+      if (this.outboxService && cancellationFeePaise > 0) {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: AmenityEventTypes.CANCELLED_WITH_FEE,
+          module: 'AMENITY',
+          severity: 'ALERT' as any,
+          actor_user_id: actorId,
+          actor_role: isAdmin ? 'SECRETARY' : 'RESIDENT',
+          entity_type: 'booking',
+          entity_id: bookingId,
+          anonymous: false,
+          payload: buildAmenityEventPayload({
+            id: bookingId,
+            amenityId: b.amenity_id,
+            amenityName: b.amenity_name,
+            flatId: b.flat_id,
+            targetUserId: b.booked_by,
+            feePaise: cancellationFeePaise,
+            status: 'CANCELLED',
+            reason,
+          }),
+        }).catch(() => {});
+      }
+
       await client.query('COMMIT');
       return { success: true, cancellationFeePaise, isFreeCancellation };
     } catch (err) {
@@ -933,6 +1000,26 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
         societyId, actorId, actorRole: 'GUARD',
         action: 'AMENITY_BOOKING_NO_SHOW', entityType: 'BOOKING', entityId: bookingId,
       });
+
+      if (this.outboxService) {
+        await this.outboxService.publish({
+          society_id: societyId,
+          type: AmenityEventTypes.NO_SHOW,
+          module: 'AMENITY',
+          severity: 'ATTENTION' as any,
+          actor_user_id: actorId,
+          actor_role: 'GUARD',
+          entity_type: 'booking',
+          entity_id: bookingId,
+          anonymous: false,
+          payload: buildAmenityEventPayload({
+            id: bookingId,
+            targetUserId: res.rows[0].booked_by,
+            status: 'NO_SHOW',
+          }),
+        }).catch(() => {});
+      }
+
       return { success: true };
     } finally {
       client.release();
@@ -1127,15 +1214,15 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
     try {
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
       const res = await client.query(
-        `SELECT setting_key, setting_value FROM society_setting
-         WHERE society_id = $1 AND setting_key IN ('block_booking_if_overdue_days')`,
+        `SELECT key, value FROM society_setting
+         WHERE society_id = $1 AND key IN ('block_booking_if_overdue_days')`,
         [societyId],
       );
       const settings: Record<string, string> = {
         block_booking_if_overdue_days: 'OFF',
       };
       for (const row of res.rows) {
-        settings[row.setting_key] = row.setting_value;
+        settings[row.key] = row.value;
       }
       return settings;
     } finally {
@@ -1149,10 +1236,10 @@ export class AmenitiesService implements OnModuleInit, OnModuleDestroy {
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
       if (settings.block_booking_if_overdue_days !== undefined) {
         await client.query(
-          `INSERT INTO society_setting (society_id, setting_key, setting_value)
+          `INSERT INTO society_setting (society_id, key, value)
            VALUES ($1, 'block_booking_if_overdue_days', $2)
-           ON CONFLICT (society_id, setting_key) DO UPDATE
-           SET setting_value = EXCLUDED.setting_value, updated_at = NOW()`,
+           ON CONFLICT (society_id, key) DO UPDATE
+           SET value = EXCLUDED.value, updated_at = NOW()`,
           [societyId, settings.block_booking_if_overdue_days],
         );
       }

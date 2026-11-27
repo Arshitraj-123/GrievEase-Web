@@ -427,4 +427,51 @@ export class DirectoryService {
       client.release();
     }
   }
+
+  async deleteEmergencyContact(societyId: string, contactId: string): Promise<boolean> {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      await client.query(
+        `DELETE FROM emergency_contact WHERE id = $1 AND society_id = $2`,
+        [contactId, societyId]
+      );
+      return true;
+    } finally {
+      client.release();
+    }
+  }
+
+  async createServiceProvider(societyId: string, body: any): Promise<any> {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(
+        `INSERT INTO service_provider (society_id, name, category, phone, is_approved)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING *`,
+        [societyId, body.name, body.category, body.phone, body.isApproved ?? true]
+      );
+      return res.rows[0];
+    } finally {
+      client.release();
+    }
+  }
+
+  async updateServiceProviderApproval(societyId: string, providerId: string, body: any): Promise<any> {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(
+        `UPDATE service_provider
+         SET is_approved = $1, updated_at = NOW()
+         WHERE id = $2 AND society_id = $3
+         RETURNING *`,
+        [body.isApproved ?? true, providerId, societyId]
+      );
+      return res.rows[0];
+    } finally {
+      client.release();
+    }
+  }
 }

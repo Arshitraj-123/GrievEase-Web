@@ -2,9 +2,13 @@ import {
   Controller,
   Get,
   Post,
+  Put,
+  Delete,
+  Param,
   Body,
   UseGuards,
   Query,
+  Inject,
 } from '@nestjs/common';
 import { GovernanceService } from './governance.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -22,10 +26,10 @@ import {
   WorkingHoursDayDto,
 } from '@grievease/contracts';
 
-@Controller('governance')
+@Controller(['governance', 'api/governance', ''])
 @UseGuards(JwtGuard, RolesGuard)
 export class GovernanceController {
-  constructor(private governanceService: GovernanceService) {}
+  constructor(@Inject(GovernanceService) private governanceService: GovernanceService) {}
 
   // 1. Categories
   @Get('categories')
@@ -45,6 +49,29 @@ export class GovernanceController {
     @Body() dto: CategoryDto
   ) {
     return this.governanceService.saveCategory(societyId, dto, actorId, actorRole);
+  }
+
+  @Put('categories/:id')
+  @Roles('SUPER_ADMIN', 'SECRETARY')
+  async updateCategory(
+    @CurrentUser('societyId') societyId: string,
+    @CurrentUser('userId') actorId: string,
+    @CurrentUser('role') actorRole: string,
+    @Param('id') id: string,
+    @Body() dto: CategoryDto
+  ) {
+    return this.governanceService.saveCategory(societyId, { ...dto, id }, actorId, actorRole);
+  }
+
+  @Delete('categories/:id')
+  @Roles('SUPER_ADMIN', 'SECRETARY')
+  async deleteCategory(
+    @CurrentUser('societyId') societyId: string,
+    @CurrentUser('userId') actorId: string,
+    @CurrentUser('role') actorRole: string,
+    @Param('id') id: string
+  ) {
+    return this.governanceService.deleteCategory(societyId, id, actorId, actorRole);
   }
 
   // 2. Area Tags
@@ -71,7 +98,7 @@ export class GovernanceController {
     return this.governanceService.getGovernanceChain(societyId);
   }
 
-  @Post('chain/assign')
+  @Post(['chain', 'chain/assign'])
   @Roles('SUPER_ADMIN')
   @UseGuards(StepUpGuard)
   @RequireStepUp()
@@ -105,13 +132,13 @@ export class GovernanceController {
   }
 
   // 5. Resolver Leaves
-  @Get('leave')
+  @Get(['leave', 'leaves'])
   @Roles('SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN', 'GOVERNING_BODY')
   async getLeaves(@CurrentUser('societyId') societyId: string) {
     return this.governanceService.getResolverLeaves(societyId);
   }
 
-  @Post('leave')
+  @Post(['leave', 'leaves'])
   @Roles('SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN')
   async createLeave(
     @CurrentUser('societyId') societyId: string,
@@ -122,6 +149,17 @@ export class GovernanceController {
     return this.governanceService.createResolverLeave(societyId, dto, actorId, actorRole);
   }
 
+  @Delete(['leave/:id', 'leaves/:id'])
+  @Roles('SUPER_ADMIN', 'SECRETARY')
+  async cancelLeave(
+    @CurrentUser('societyId') societyId: string,
+    @CurrentUser('userId') actorId: string,
+    @CurrentUser('role') actorRole: string,
+    @Param('id') id: string
+  ) {
+    return this.governanceService.cancelResolverLeave(societyId, id, actorId, actorRole);
+  }
+
   // 6. Working Hours
   @Get('working-hours')
   @Roles('SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN', 'GOVERNING_BODY')
@@ -130,6 +168,7 @@ export class GovernanceController {
   }
 
   @Post('working-hours')
+  @Put('working-hours')
   @Roles('SUPER_ADMIN')
   @UseGuards(StepUpGuard)
   @RequireStepUp()
@@ -150,6 +189,7 @@ export class GovernanceController {
   }
 
   @Post('settings')
+  @Put(['settings', 'settings/:key'])
   @Roles('SUPER_ADMIN')
   @UseGuards(StepUpGuard)
   @RequireStepUp()
@@ -157,8 +197,10 @@ export class GovernanceController {
     @CurrentUser('societyId') societyId: string,
     @CurrentUser('userId') actorId: string,
     @CurrentUser('role') actorRole: string,
-    @Body() settings: Record<string, any>
+    @Body() settings: Record<string, any>,
+    @Param('key') key?: string
   ) {
-    return this.governanceService.updateSocietySettings(societyId, settings, actorId, actorRole);
+    const payload = key ? { [key]: settings.value ?? settings } : settings;
+    return this.governanceService.updateSocietySettings(societyId, payload, actorId, actorRole);
   }
 }

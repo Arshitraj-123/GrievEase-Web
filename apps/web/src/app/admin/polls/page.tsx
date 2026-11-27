@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { api } from '@/lib/api-client';
 import { fallbackPolls } from '@/lib/fallback-community';
 import { PollListItemDto, PollDetailDto } from '@grievease/contracts';
@@ -380,251 +381,214 @@ export default function AdminPollsPage() {
         </div>
 
         {/* Extend Poll Modal */}
-        {extendPollId && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900 mb-2">Extend Poll Deadline</h3>
-              <p className="text-xs text-slate-500 mb-4">
-                After votes have started, closing date extension is the ONLY permitted edit and requires an audited reason.
-              </p>
-
-              <form onSubmit={handleExtendSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    New Closing Date & Time *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={extendClosesAt}
-                    onChange={(e) => setExtendClosesAt(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Audited Reason for Extension *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Quorum pending, extended to allow weekend voting"
-                    value={extendReason}
-                    onChange={(e) => setExtendReason(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setExtendPollId(null)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isExtending}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl disabled:opacity-60"
-                  >
-                    {isExtending ? 'Auditing...' : 'Confirm Extension'}
-                  </button>
-                </div>
-              </form>
+        <ModalShell
+          isOpen={Boolean(extendPollId)}
+          onClose={() => setExtendPollId(null)}
+          title="Extend Poll Deadline"
+          subtitle="After votes have started, closing date extension is the ONLY permitted edit and requires an audited reason."
+          icon={<Clock className="w-5 h-5 text-indigo-600" />}
+          isSaving={isExtending}
+          saveLabel="Confirm Extension"
+          cancelLabel="Cancel"
+          savingLabel="Auditing..."
+          onSave={handleExtendSubmit}
+          maxWidth="520px"
+        >
+          <form onSubmit={handleExtendSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                New Closing Date & Time *
+              </label>
+              <input
+                type="datetime-local"
+                required
+                value={extendClosesAt}
+                onChange={(e) => setExtendClosesAt(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm"
+              />
             </div>
-          </div>
-        )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Audited Reason for Extension *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Quorum pending, extended to allow weekend voting"
+                value={extendReason}
+                onChange={(e) => setExtendReason(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm"
+              />
+            </div>
+          </form>
+        </ModalShell>
 
         {/* Create Poll Builder Modal */}
-        {showBuilder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900">Create Community Referendum</h3>
-                  <p className="text-xs text-slate-500">Configure secret or open ballot with eligibility criteria.</p>
-                </div>
-                <button
-                  onClick={() => setShowBuilder(false)}
-                  className="text-slate-400 hover:text-slate-600 p-1"
+        <ModalShell
+          isOpen={showBuilder}
+          onClose={() => setShowBuilder(false)}
+          title="Create Community Referendum"
+          subtitle="Configure secret or open ballot with eligibility criteria."
+          icon={<Vote className="w-5 h-5 text-teal-600" />}
+          saveLabel="Publish Ballot"
+          cancelLabel="Cancel"
+          onSave={handleCreatePoll}
+          maxWidth="min(720px, 100%)"
+        >
+          <form onSubmit={handleCreatePoll} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+                Poll Title *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Approval for Rooftop Solar Array (50 kW)"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+                Detailed Proposal Description
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Provide full context, budget estimate, and terms..."
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm font-sans"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Vote Unit</label>
+                <select
+                  value={voteUnit}
+                  onChange={(e) => setVoteUnit(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-xs"
                 >
-                  ✕
+                  <option value="PER_FLAT">Per Flat (1 Vote/Flat)</option>
+                  <option value="PER_USER">Per Resident (All users)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Ballot Privacy</label>
+                <select
+                  value={ballot}
+                  onChange={(e) => setBallot(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-xs"
+                >
+                  <option value="SECRET">SECRET (Unlinkable choice)</option>
+                  <option value="OPEN">OPEN (Names visible to Admin)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Eligibility</label>
+                <select
+                  value={eligibility}
+                  onChange={(e) => setEligibility(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-xs"
+                >
+                  <option value="ALL_RESIDENTS">All Residents</option>
+                  <option value="OWNERS_ONLY">Owners Only</option>
+                  <option value="ROLES">Committee Only</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Results Visibility</label>
+                <select
+                  value={resultsVisibility}
+                  onChange={(e) => setResultsVisibility(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-xs"
+                >
+                  <option value="AFTER_VOTE">Visible after voting</option>
+                  <option value="AFTER_CLOSE">Visible only after close</option>
+                  <option value="ADMIN_ONLY">Committee / Admin only</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Quorum % Required</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={quorumPercent}
+                  onChange={(e) => setQuorumPercent(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Poll Type</label>
+                <select
+                  value={pollType}
+                  onChange={(e) => setPollType(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-xs"
+                >
+                  <option value="SINGLE">Single Choice</option>
+                  <option value="MULTIPLE">Multiple Choices</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Options List */}
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                  Voting Options
+                </label>
+                <button
+                  type="button"
+                  onClick={handleAddOption}
+                  className="text-xs text-teal-700 dark:text-teal-400 font-semibold hover:underline"
+                >
+                  + Add Option
                 </button>
               </div>
 
-              <form onSubmit={handleCreatePoll} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    Poll Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Approval for Rooftop Solar Array (50 kW)"
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    Detailed Proposal Description
-                  </label>
-                  <textarea
-                    rows={3}
-                    placeholder="Provide full context, budget estimate, and terms..."
-                    value={newDescription}
-                    onChange={(e) => setNewDescription(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-slate-300 text-sm font-sans"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Vote Unit</label>
-                    <select
-                      value={voteUnit}
-                      onChange={(e) => setVoteUnit(e.target.value as any)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    >
-                      <option value="PER_FLAT">Per Flat (1 Vote/Flat)</option>
-                      <option value="PER_USER">Per Resident (All users)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ballot Privacy</label>
-                    <select
-                      value={ballot}
-                      onChange={(e) => setBallot(e.target.value as any)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    >
-                      <option value="SECRET">SECRET (Unlinkable choice)</option>
-                      <option value="OPEN">OPEN (Names visible to Admin)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Eligibility</label>
-                    <select
-                      value={eligibility}
-                      onChange={(e) => setEligibility(e.target.value as any)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    >
-                      <option value="ALL_RESIDENTS">All Residents</option>
-                      <option value="OWNERS_ONLY">Owners Only</option>
-                      <option value="ROLES">Committee Only</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Results Visibility</label>
-                    <select
-                      value={resultsVisibility}
-                      onChange={(e) => setResultsVisibility(e.target.value as any)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    >
-                      <option value="AFTER_VOTE">Visible after voting</option>
-                      <option value="AFTER_CLOSE">Visible only after close</option>
-                      <option value="ADMIN_ONLY">Committee / Admin only</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Quorum % Required</label>
+              <div className="space-y-2">
+                {options.map((opt, i) => (
+                  <div key={i} className="grid grid-cols-2 gap-2">
                     <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={quorumPercent}
-                      onChange={(e) => setQuorumPercent(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      type="text"
+                      required
+                      placeholder={`Option ${i + 1} (English)`}
+                      value={opt.labelEn}
+                      onChange={(e) => {
+                        const copy = [...options];
+                        copy[i]!.labelEn = e.target.value;
+                        setOptions(copy);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="हिंदी"
+                      value={opt.labelHi}
+                      onChange={(e) => {
+                        const copy = [...options];
+                        copy[i]!.labelHi = e.target.value;
+                        setOptions(copy);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-xs"
                     />
                   </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Poll Type</label>
-                    <select
-                      value={pollType}
-                      onChange={(e) => setPollType(e.target.value as any)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    >
-                      <option value="SINGLE">Single Choice</option>
-                      <option value="MULTIPLE">Multiple Choices</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Options List */}
-                <div className="pt-2 border-t border-slate-100">
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                      Voting Options
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleAddOption}
-                      className="text-xs text-teal-700 font-semibold hover:underline"
-                    >
-                      + Add Option
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    {options.map((opt, i) => (
-                      <div key={i} className="grid grid-cols-2 gap-2">
-                        <input
-                          type="text"
-                          required
-                          placeholder={`Option ${i + 1} (English)`}
-                          value={opt.labelEn}
-                          onChange={(e) => {
-                            const copy = [...options];
-                            copy[i]!.labelEn = e.target.value;
-                            setOptions(copy);
-                          }}
-                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                        />
-                        <input
-                          type="text"
-                          placeholder="हिंदी"
-                          value={opt.labelHi}
-                          onChange={(e) => {
-                            const copy = [...options];
-                            copy[i]!.labelHi = e.target.value;
-                            setOptions(copy);
-                          }}
-                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowBuilder(false)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl shadow-sm"
-                  >
-                    Publish Ballot
-                  </button>
-                </div>
-              </form>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          </form>
+        </ModalShell>
       </div>
     </ShellLayout>
   );

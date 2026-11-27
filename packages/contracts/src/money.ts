@@ -48,12 +48,13 @@ export function cancellationFee(depositPaise: Paise, percentRetained: number): P
  * 12345600 → "1,23,456.00"
  * Works for EN and HI (same digit grouping).
  */
-export function formatPaise(paise: Paise, currencySymbol = '₹'): string {
-  if (!Number.isInteger(paise)) {
+export function formatPaise(paise: Paise | number | string, currencySymbol = '₹'): string {
+  const num = typeof paise === 'string' ? Number(paise) : Number(paise);
+  if (!Number.isInteger(num)) {
     throw new TypeError(`formatPaise: expected integer paise, got ${paise}`);
   }
-  const isNegative = paise < 0;
-  const absPaise = Math.abs(paise);
+  const isNegative = num < 0;
+  const absPaise = Math.abs(num);
   const rupees = Math.floor(absPaise / 100);
   const paiseRem = absPaise % 100;
 

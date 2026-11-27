@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, Badge, Button } from '@grievease/ui';
 import { api } from '@/lib/api-client';
 import {
@@ -264,180 +265,132 @@ function AdminVendorTasksContent() {
         )}
 
         {/* Create Standalone Task Modal */}
-        {showCreateModal && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3">
-            <div className="bg-white dark:bg-slate-900 border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-teal-600" />
-                  <span>Create Standalone Task</span>
-                </h3>
-                <button
-                  onClick={() => setShowCreateModal(false)}
-                  className="text-slate-400 hover:text-slate-600 text-sm"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <form onSubmit={handleCreateTask} className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold mb-1">Task Title *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="e.g. Lift #2 B-Wing Periodic Motor Greasing"
-                    className="w-full text-xs p-2.5 rounded-lg border bg-white dark:bg-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1">Select Vendor *</label>
-                  <select
-                    required
-                    value={newVendorId}
-                    onChange={(e) => setNewVendorId(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-lg border bg-white dark:bg-slate-900"
-                  >
-                    <option value="">-- Choose Vendor --</option>
-                    {vendors.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.company_name} ({v.category})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold mb-1">Priority</label>
-                    <select
-                      value={newPriority}
-                      onChange={(e) => setNewPriority(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-lg border bg-white dark:bg-slate-900"
-                    >
-                      <option value="LOW">LOW</option>
-                      <option value="MEDIUM">MEDIUM</option>
-                      <option value="HIGH">HIGH</option>
-                      <option value="EMERGENCY">EMERGENCY</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold mb-1">Area / Location</label>
-                    <input
-                      type="text"
-                      value={newArea}
-                      onChange={(e) => setNewArea(e.target.value)}
-                      placeholder="e.g. Clubhouse Pump Room"
-                      className="w-full text-xs p-2.5 rounded-lg border bg-white dark:bg-slate-900"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1">Description &amp; Instructions *</label>
-                  <textarea
-                    required
-                    rows={3}
-                    value={newDesc}
-                    onChange={(e) => setNewDesc(e.target.value)}
-                    placeholder="Provide clear technical instructions for the contractor..."
-                    className="w-full text-xs p-2.5 rounded-lg border bg-white dark:bg-slate-900"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    className="bg-teal-600 hover:bg-teal-700 text-xs"
-                    disabled={submitting}
-                  >
-                    Create &amp; Assign
-                  </Button>
-                </div>
-              </form>
+        <ModalShell
+          isOpen={showCreateModal}
+          onClose={() => setShowCreateModal(false)}
+          title="Create Standalone Task"
+          subtitle="Assign work order to an approved contractor agency."
+          icon={<Plus className="w-5 h-5 text-teal-600" />}
+          isSaving={submitting}
+          saveLabel="Create & Assign"
+          cancelLabel="Cancel"
+          savingLabel="Creating..."
+          onSave={handleCreateTask}
+          maxWidth="520px"
+        >
+          <form onSubmit={handleCreateTask} className="space-y-3 text-xs">
+            <div>
+              <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Task Title *</label>
+              <input
+                type="text"
+                required
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="e.g. Lift #2 B-Wing Periodic Motor Greasing"
+                className="w-full text-xs p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white"
+              />
             </div>
-          </div>
-        )}
+
+            <div>
+              <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Select Vendor *</label>
+              <select
+                required
+                value={newVendorId}
+                onChange={(e) => setNewVendorId(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white"
+              >
+                <option value="">-- Choose Vendor --</option>
+                {vendors.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.company_name} ({v.category})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Priority</label>
+                <select
+                  value={newPriority}
+                  onChange={(e) => setNewPriority(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white"
+                >
+                  <option value="LOW">LOW</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="EMERGENCY">EMERGENCY</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Area / Location</label>
+                <input
+                  type="text"
+                  value={newArea}
+                  onChange={(e) => setNewArea(e.target.value)}
+                  placeholder="e.g. Clubhouse Pump Room"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Description &amp; Instructions *</label>
+              <textarea
+                required
+                rows={3}
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                placeholder="Provide clear technical instructions for the contractor..."
+                className="w-full text-xs p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white"
+              />
+            </div>
+          </form>
+        </ModalShell>
 
         {/* Reassign Modal */}
-        {showReassignModal && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3">
-            <div className="bg-white dark:bg-slate-900 border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold flex items-center gap-2">
-                  <ArrowRightLeft className="w-4 h-4 text-teal-600" />
-                  <span>Reassign Task</span>
-                </h3>
-                <button
-                  onClick={() => setShowReassignModal(null)}
-                  className="text-slate-400 hover:text-slate-600 text-sm"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <form onSubmit={handleReassign} className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold mb-1">New Contractor *</label>
-                  <select
-                    required
-                    value={reassignVendorId}
-                    onChange={(e) => setReassignVendorId(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-lg border bg-white dark:bg-slate-900"
-                  >
-                    {vendors.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.company_name} ({v.category})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1">Reason for Reassignment</label>
-                  <input
-                    type="text"
-                    value={reassignReason}
-                    onChange={(e) => setReassignReason(e.target.value)}
-                    placeholder="e.g. Previous vendor unavailable or declined"
-                    className="w-full text-xs p-2.5 rounded-lg border bg-white dark:bg-slate-900"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowReassignModal(null)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    className="bg-teal-600 hover:bg-teal-700 text-xs"
-                    disabled={submitting}
-                  >
-                    Confirm Reassignment
-                  </Button>
-                </div>
-              </form>
+        <ModalShell
+          isOpen={Boolean(showReassignModal)}
+          onClose={() => setShowReassignModal(null)}
+          title="Reassign Task"
+          subtitle="Assign this task to an alternative contractor."
+          icon={<ArrowRightLeft className="w-5 h-5 text-teal-600" />}
+          isSaving={submitting}
+          saveLabel="Confirm Reassignment"
+          cancelLabel="Cancel"
+          savingLabel="Reassigning..."
+          onSave={handleReassign}
+          maxWidth="500px"
+        >
+          <form onSubmit={handleReassign} className="space-y-3 text-xs">
+            <div>
+              <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">New Contractor *</label>
+              <select
+                required
+                value={reassignVendorId}
+                onChange={(e) => setReassignVendorId(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white"
+              >
+                {vendors.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.company_name} ({v.category})
+                  </option>
+                ))}
+              </select>
             </div>
-          </div>
-        )}
+
+            <div>
+              <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Reason for Reassignment</label>
+              <input
+                type="text"
+                value={reassignReason}
+                onChange={(e) => setReassignReason(e.target.value)}
+                placeholder="e.g. Previous vendor unavailable or declined"
+                className="w-full text-xs p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white"
+              />
+            </div>
+          </form>
+        </ModalShell>
       </div>
     </ShellLayout>
   );

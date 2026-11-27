@@ -35,9 +35,9 @@ test.describe('Role-Based Shell Navigation and Protection Boundaries', () => {
     await expect(submitBtn).toBeVisible();
 
     // Check language switcher buttons exist (EN & हिन्दी only, no Marathi)
-    await expect(page.getByRole('button', { name: 'EN' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'हिन्दी' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'मराठी' })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: 'English language' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'हिंदी भाषा' })).toBeVisible();
+    await expect(page.getByText('मराठी', { exact: true })).toHaveCount(0);
   });
 
   test('session expired page shows return to login action', async ({ page }) => {
@@ -47,6 +47,6 @@ test.describe('Role-Based Shell Navigation and Protection Boundaries', () => {
     const signInBtn = page.getByRole('button', { name: /Sign In Again/i });
     await expect(signInBtn).toBeVisible();
     await signInBtn.click();
-    await expect(page).toHaveURL(/\/login\?next=%2Fapp/);
+    await expect(page).toHaveURL(/\/login.*next=%2Fapp/);
   });
 });

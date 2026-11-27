@@ -18,6 +18,7 @@
     "db:generate": "pnpm --filter @grievease/api db:generate",
     "db:migrate": "pnpm --filter @grievease/api db:migrate",
     "db:seed": "pnpm --filter @grievease/api db:seed",
+    "db:ensure-defaults": "pnpm --filter @grievease/api db:ensure-defaults",
     "db:env": "node scripts/db-env.js",
     "db:grants": "node scripts/db-grants.js",
     "db:check": "node scripts/db-check.js",
@@ -35,6 +36,7 @@
     "guard:no-marathi": "node scripts/guard-no-marathi.js",
     "i18n:import-review": "node scripts/import-review.js",
     "preflight": "node scripts/preflight.js",
+    "demo:seed": "node demo/cli.js reset",
     "demo:reset": "node demo/cli.js reset",
     "demo:record": "node demo/cli.js record",
     "demo:verify": "node demo/cli.js verify",
@@ -42,6 +44,9 @@
     "demo:coverage": "node demo/cli.js coverage"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "playwright": "^1.65.1",
+    "playwright-core": "^1.65.1",
     "typescript": "^5.7.3"
   }
 }

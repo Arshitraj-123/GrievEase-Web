@@ -91,6 +91,7 @@ export class StaffPassService {
 
     const client = await pool.connect();
     try {
+      await client.query('BEGIN');
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
       // 2. Check pass status in database
@@ -202,6 +203,7 @@ export class StaffPassService {
         if (isScheduleAllowed) break;
       }
 
+      await client.query('COMMIT');
       return {
         isValid: true,
         staffId: payload.staffId,
@@ -212,6 +214,9 @@ export class StaffPassService {
         reason: isScheduleAllowed ? undefined : `Outside scheduled hours for ${currentDay}`,
         allowedFlats,
       };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
     } finally {
       client.release();
     }

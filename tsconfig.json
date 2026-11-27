@@ -16,6 +16,8 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "jsx": "react-jsx",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "incremental": true,
     "plugins": [
       {
@@ -24,7 +26,7 @@
     ],
     "paths": {
       "@/*": [
-        "./src/*"
+        "./apps/web/src/*"
       ]
     }
   },
@@ -36,6 +38,8 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "demo",
+    "apps/api"
   ]
 }

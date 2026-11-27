@@ -66,10 +66,10 @@ describe('End-to-End Auth & Recovery Flow Integration', () => {
     expect(validatePasswordStrength('123456789012', { isAdmin: false }).valid).toBe(false);
   });
 
-  it('should enforce stricter password policy for admin roles (min 12 characters)', () => {
+  it('should enforce stricter password policy for admin roles (min 14 characters)', () => {
     const adminCheck10Chars = validatePasswordStrength('AdminPass!', { isAdmin: true });
     expect(adminCheck10Chars.valid).toBe(false);
-    expect(adminCheck10Chars.reason).toContain('12 characters');
+    expect(adminCheck10Chars.reason).toContain('14 characters');
 
     const adminCheck14Chars = validatePasswordStrength('SuperAdminSecure2026Passphrase!', { isAdmin: true });
     expect(adminCheck14Chars.valid).toBe(true);

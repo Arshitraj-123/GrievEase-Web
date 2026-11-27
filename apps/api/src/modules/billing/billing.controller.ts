@@ -8,6 +8,7 @@ import {
   Query,
   UseGuards,
   Req,
+  Inject,
 } from '@nestjs/common';
 import { BillingService } from './billing.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -27,7 +28,9 @@ import { pool } from '../../database/db';
 @Controller(['billing', 'api/billing'])
 @UseGuards(JwtGuard, RolesGuard)
 export class BillingController {
-  constructor(private readonly billingService: BillingService) {}
+  constructor(
+    @Inject(BillingService) private readonly billingService: BillingService
+  ) {}
 
   // ─── Resident: Bills ───────────────────────────────────────────────────────
 
@@ -177,13 +180,20 @@ export class BillingController {
       client.release();
     }
   }
+
+  @Get('receipts/verify')
+  async verifyReceipt(@CurrentUser() user: any, @Query('q') q: string) {
+    return this.billingService.verifyReceipt(user.societyId, q);
+  }
 }
 
 @Controller(['admin/billing', 'api/admin/billing'])
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN', 'GOVERNING_BODY')
 export class AdminBillingController {
-  constructor(private readonly billingService: BillingService) {}
+  constructor(
+    @Inject(BillingService) private readonly billingService: BillingService
+  ) {}
 
   @Get('overview')
   async getOverview(@CurrentUser() user: any) {

@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards, Inject } from '@nestjs/common';
 import { SocietiesService } from './societies.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
 import { CurrentUser, UserPayload } from '../../common/decorators/current-user.decorator';
@@ -6,7 +6,9 @@ import { CurrentUser, UserPayload } from '../../common/decorators/current-user.d
 @Controller('societies')
 @UseGuards(JwtGuard)
 export class SocietiesController {
-  constructor(private societiesService: SocietiesService) {}
+  constructor(
+    @Inject(SocietiesService) private societiesService: SocietiesService
+  ) {}
 
   @Get('current')
   async getCurrent(@CurrentUser() user: UserPayload) {

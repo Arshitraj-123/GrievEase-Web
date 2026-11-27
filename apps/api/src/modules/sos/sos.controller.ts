@@ -7,6 +7,7 @@ import {
   Param,
   Query,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { SosService } from './sos.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -21,10 +22,12 @@ import {
   UpdateSosSettingSchema,
 } from '@grievease/contracts';
 
-@Controller('api/sos')
+@Controller(['sos', 'api/sos'])
 @UseGuards(JwtGuard, RolesGuard)
 export class SosController {
-  constructor(private readonly sosService: SosService) {}
+  constructor(
+    @Inject(SosService) private readonly sosService: SosService
+  ) {}
 
   // Resident / Guard: Raise Emergency Alert
   @Post('raise')

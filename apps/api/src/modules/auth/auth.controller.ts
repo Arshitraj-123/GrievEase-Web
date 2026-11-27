@@ -159,6 +159,21 @@ export class AuthController {
     return this.authService.resetPasswordWithTicket(body, ip, userAgent);
   }
 
+  @Post('activate')
+  async activate(@Body() body: any) {
+    return this.authService.activate(body);
+  }
+
+  @Post('activate/password')
+  async setInitialPassword(@Body() body: any) {
+    return this.authService.setInitialPassword(body);
+  }
+
+  @Post('activate/recovery')
+  async setupRecovery(@Body() body: any, @Ip() ip: string, @Headers('user-agent') userAgent: string = 'Browser') {
+    return this.authService.setupSecurityQuestions(body, ip, userAgent);
+  }
+
   @Get('setup/status')
   async getSetupStatus() {
     return this.authService.getSetupStatus();

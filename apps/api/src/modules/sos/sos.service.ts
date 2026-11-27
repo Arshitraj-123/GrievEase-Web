@@ -2,9 +2,15 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { SosEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildSosEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import {
   RaiseSosDto,
   SosAlertItemDto,
@@ -19,7 +25,12 @@ import crypto from 'crypto';
 
 @Injectable()
 export class SosService {
-  constructor(private readonly notificationsGateway: NotificationsGateway) {}
+  constructor(
+    private readonly notificationsGateway: NotificationsGateway,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService,
+  ) {}
 
   /**
    * Raise a new SOS alert
@@ -139,6 +150,34 @@ export class SosService {
       this.notificationsGateway.server
         ?.to(`role:${societyId}:COMMITTEE`)
         .emit('sos.alert_raised', alertDto);
+
+      if (this.outboxService) {
+        let eventType: string = SosEventTypes.TIER3_SECURITY;
+        if (dto.type === 'MEDICAL') eventType = SosEventTypes.TIER1_MEDICAL;
+        else if (dto.type === 'FIRE') eventType = SosEventTypes.TIER2_FIRE;
+
+        await this.outboxService.publish({
+          society_id: societyId,
+          type: eventType,
+          module: 'SOS',
+          severity: 'CRITICAL',
+          actor_user_id: userId,
+          actor_role: raisedByGuard ? 'GUARD' : 'RESIDENT',
+          entity_type: 'sos_alert',
+          entity_id: alertId,
+          anonymous: false,
+          payload: buildSosEventPayload({
+            id: alertId,
+            flatId: r.flat_id,
+            flatNumber: user?.flat_number || undefined,
+            targetUserId: userId,
+            type: r.type,
+            tier: 'CRITICAL',
+            location: r.location_mode,
+            isDrill: false,
+          }),
+        }).catch(() => {});
+      }
 
       return alertDto;
     } finally {

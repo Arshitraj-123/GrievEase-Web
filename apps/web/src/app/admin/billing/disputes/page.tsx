@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { api } from '@/lib/api-client';
 import { formatPaise } from '@grievease/contracts';
 import {
@@ -232,63 +233,65 @@ export default function AdminBillingDisputesPage() {
         )}
 
         {/* Modal: Resolve Dispute */}
-        {resolvingDispute && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-              <h3 className="font-bold text-slate-900 text-lg mb-1">Resolve Resident Dispute</h3>
-              <p className="text-xs text-slate-500 mb-4">
-                Review the claim for {formatPaise(resolvingDispute.claim_amount_paise)} and record the committee outcome.
-              </p>
-
-              <form onSubmit={handleResolve} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Outcome Decision *
-                  </label>
-                  <select
-                    value={resolutionStatus}
-                    onChange={(e) => setResolutionStatus(e.target.value as any)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium"
-                  >
-                    <option value="RESOLVED">RESOLVED (Accepted / Correction Issued)</option>
-                    <option value="REJECTED">REJECTED (Claim Rejected with Reason)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Outcome Explanation Note *
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={outcomeNote}
-                    onChange={(e) => setOutcomeNote(e.target.value)}
-                    placeholder="Document the resolution details, receipt search findings, or credit note reference..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setResolvingDispute(null)}
-                    className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting || !outcomeNote.trim()}
-                    className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl"
-                  >
-                    {submitting ? 'Saving...' : 'Submit Decision'}
-                  </button>
-                </div>
-              </form>
+        <ModalShell
+          isOpen={Boolean(resolvingDispute)}
+          onClose={() => setResolvingDispute(null)}
+          title="Resolve Resident Dispute"
+          subtitle={resolvingDispute ? `Review claim for ${formatPaise(resolvingDispute.claim_amount_paise)} and record committee outcome.` : undefined}
+          maxWidth="max-w-md"
+          hasUnsavedChanges={Boolean(outcomeNote.trim())}
+          footer={
+            <div className="flex items-center justify-end gap-2 w-full">
+              <button
+                type="button"
+                onClick={() => setResolvingDispute(null)}
+                className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="resolve-dispute-form"
+                disabled={submitting || !outcomeNote.trim()}
+                className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-colors disabled:opacity-50"
+              >
+                {submitting ? 'Saving...' : 'Submit Decision'}
+              </button>
             </div>
-          </div>
-        )}
+          }
+        >
+          {resolvingDispute && (
+            <form id="resolve-dispute-form" onSubmit={handleResolve} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Outcome Decision *
+                </label>
+                <select
+                  value={resolutionStatus}
+                  onChange={(e) => setResolutionStatus(e.target.value as any)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                >
+                  <option value="RESOLVED">RESOLVED (Accepted / Correction Issued)</option>
+                  <option value="REJECTED">REJECTED (Claim Rejected with Reason)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Outcome Explanation Note *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={outcomeNote}
+                  onChange={(e) => setOutcomeNote(e.target.value)}
+                  placeholder="Document the resolution details, receipt search findings, or credit note reference..."
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                />
+              </div>
+            </form>
+          )}
+        </ModalShell>
       </div>
     </ShellLayout>
   );

@@ -33,11 +33,10 @@ if (process.env.NODE_ENV === 'production') {
 
 // 2. Set Demo Execution Environment
 process.env.DEMO_MODE = 'true';
-process.env.ALLOW_DEMO_SEED_ON_DEV = 'true';
 
-if (!process.env.DATABASE_URL) {
-  process.env.DATABASE_URL = 'postgresql://gw_app:CHANGE_ME_APP_PASSWORD@localhost:5432/grievease_web';
-}
+// Demo operations must strictly target grievease_web_demo (never dev or prod database)
+process.env.DATABASE_URL = process.env.DEMO_DATABASE_URL || 'postgresql://gw_app:ChangeMeApp123@localhost:5432/grievease_web_demo';
+process.env.MIGRATION_DATABASE_URL = process.env.DEMO_MIGRATION_DATABASE_URL || 'postgresql://gw_migrator:ChangeMeMigrator123@localhost:5432/grievease_web_demo';
 
 if (!process.env.BASE_URL) {
   process.env.BASE_URL = 'http://127.0.0.1:3000';

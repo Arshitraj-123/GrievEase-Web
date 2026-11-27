@@ -4,10 +4,15 @@ import {
   BadRequestException,
   ConflictException,
   Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { SecurityEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildSecurityEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import {
   generateActivationCode,
   generateSecureStartingPassword,
@@ -20,7 +25,10 @@ import { Role, isAdminRole } from '@grievease/contracts';
 export class UsersService {
   constructor(
     @Inject(AuditService) private auditService: AuditService,
-    @Inject(NotificationsService) private notificationsService: NotificationsService
+    @Inject(NotificationsService) private notificationsService: NotificationsService,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService,
   ) {}
 
   async listUsers(
@@ -466,6 +474,28 @@ export class UsersService {
         message: `User '${user.username}' role was changed from ${oldRole} to ${newRole} by the Super Admin.`,
         type: 'WARNING',
       });
+
+      if (this.outboxService) {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: SecurityEventTypes.ROLE_CHANGED,
+          module: 'SECURITY',
+          severity: 'ALERT' as any,
+          actor_user_id: adminId,
+          actor_role: 'SUPER_ADMIN',
+          entity_type: 'app_user',
+          entity_id: userId,
+          anonymous: false,
+          payload: buildSecurityEventPayload({
+            id: userId,
+            eventType: 'ROLE_CHANGED',
+            summary: `User '${user.username}' role changed from ${oldRole} to ${newRole}`,
+            actorRole: 'SUPER_ADMIN',
+            targetUserId: userId,
+            targetUsername: user.username,
+          }),
+        }).catch(() => {});
+      }
 
       await client.query('COMMIT');
       return { success: true, message: `Role changed from ${oldRole} to ${newRole}` };

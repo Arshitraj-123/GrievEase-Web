@@ -163,7 +163,7 @@ describe('Phase 5: Community Modules Integration & Security Tests', () => {
           wingName: member.preference.showFlat ? member.wingName : null,
           mobile: member.preference.showMobile ? member.mobile : null,
           email: member.preference.showEmail ? member.email : null,
-          residentType: member.preference.showResidentType ? member.residentType : null,
+          residentType: (member.preference as any).showResidentType ? member.residentType : null,
         };
       };
 

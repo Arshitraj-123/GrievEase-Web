@@ -17,6 +17,7 @@ import {
   Activity,
   HardDrive,
   RefreshCw,
+  Info,
 } from 'lucide-react';
 
 export default function AdminSystemOperationsPage() {
@@ -86,6 +87,19 @@ export default function AdminSystemOperationsPage() {
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Refresh Vitals</span>
           </Button>
+        </div>
+
+        {/* In-App-Only Notification & Escalation Limit Notice */}
+        <div className="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 flex items-start gap-3 text-xs sm:text-sm text-blue-950 dark:text-blue-200 shadow-sm">
+          <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold text-blue-950 dark:text-blue-100">
+              In-App Notification & Escalation Policy
+            </p>
+            <p className="mt-0.5 text-blue-800 dark:text-blue-300 leading-relaxed">
+              Alerts are shown when people open the app; emergencies also use banners and the next person is alerted if nobody acknowledges.
+            </p>
+          </div>
         </div>
 
         {/* Top Vitals Cards */}

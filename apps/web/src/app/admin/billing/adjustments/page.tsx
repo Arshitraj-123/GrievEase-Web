@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { api } from '@/lib/api-client';
 import { formatPaise } from '@grievease/contracts';
 import {
@@ -322,165 +323,124 @@ export default function AdminAdjustmentsPage() {
         )}
 
         {/* Modal: Request New Adjustment */}
-        {showCreateModal && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                <div>
-                  <h3 className="font-bold text-slate-900 text-lg">Request Adjustment</h3>
-                  <p className="text-xs text-slate-500">
-                    Creates an audited adjustment request awaiting Maker-Checker sign-off.
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowCreateModal(false)}
-                  className="text-slate-400 hover:text-slate-600"
-                >
-                  <XCircle className="w-5 h-5" />
-                </button>
-              </div>
-
-              <form onSubmit={handleCreateRequest} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Adjustment Type *
-                  </label>
-                  <select
-                    value={formData.type}
-                    onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium"
-                  >
-                    <option value="WAIVER">WAIVER (Forgive Late Fee or Dues)</option>
-                    <option value="CREDIT_NOTE">CREDIT_NOTE (Billing Correction)</option>
-                    <option value="REFUND">REFUND (Cash Returned to Resident)</option>
-                    <option value="VOID">VOID (Void Erroneous Receipt)</option>
-                    <option value="BILL_CANCEL">BILL_CANCEL (Cancel Issued Bill)</option>
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Flat / Unit *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.flatId}
-                      onChange={(e) => setFormData({ ...formData, flatId: e.target.value })}
-                      placeholder="e.g. 101 or UUID"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Amount (₹) *
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={formData.amountRupees}
-                      onChange={(e) => setFormData({ ...formData, amountRupees: e.target.value })}
-                      placeholder="e.g. 500"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Reason for Adjustment *
-                    </label>
-                    <span
-                      className={`text-[10px] font-mono ${
-                        formData.reason.length < 30 ? 'text-rose-500' : 'text-emerald-600'
-                      }`}
-                    >
-                      {formData.reason.length}/30 min chars
-                    </span>
-                  </div>
-                  <textarea
-                    rows={3}
-                    required
-                    value={formData.reason}
-                    onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
-                    placeholder="Provide a detailed factual reason explaining why this financial correction is required..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-purple-500 focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setShowCreateModal(false)}
-                    className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting || formData.reason.length < 30}
-                    className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl disabled:opacity-50"
-                  >
-                    {submitting ? 'Submitting...' : 'Submit Request'}
-                  </button>
-                </div>
-              </form>
+        <ModalShell
+          isOpen={showCreateModal}
+          onClose={() => setShowCreateModal(false)}
+          title="Request Adjustment"
+          subtitle="Creates an audited adjustment request awaiting Maker-Checker sign-off."
+          isSaving={submitting}
+          saveLabel="Submit Request"
+          cancelLabel="Cancel"
+          savingLabel="Submitting..."
+          saveDisabled={formData.reason.length < 30}
+          onSave={handleCreateRequest}
+          maxWidth="520px"
+        >
+          <form onSubmit={handleCreateRequest} className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Adjustment Type *
+              </label>
+              <select
+                value={formData.type}
+                onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium"
+              >
+                <option value="WAIVER">WAIVER (Forgive Late Fee or Dues)</option>
+                <option value="CREDIT_NOTE">CREDIT_NOTE (Billing Correction)</option>
+                <option value="REFUND">REFUND (Cash Returned to Resident)</option>
+                <option value="VOID">VOID (Void Erroneous Receipt)</option>
+                <option value="BILL_CANCEL">BILL_CANCEL (Cancel Issued Bill)</option>
+              </select>
             </div>
-          </div>
-        )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Flat / Unit *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formData.flatId}
+                  onChange={(e) => setFormData({ ...formData, flatId: e.target.value })}
+                  placeholder="e.g. 101 or UUID"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Amount (₹) *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={formData.amountRupees}
+                  onChange={(e) => setFormData({ ...formData, amountRupees: e.target.value })}
+                  placeholder="e.g. 500"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Reason for Adjustment *
+                </label>
+                <span
+                  className={`text-[10px] font-mono ${
+                    formData.reason.length < 30 ? 'text-rose-500' : 'text-emerald-600'
+                  }`}
+                >
+                  {formData.reason.length}/30 min chars
+                </span>
+              </div>
+              <textarea
+                rows={3}
+                required
+                value={formData.reason}
+                onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
+                placeholder="Provide a detailed factual reason explaining why this financial correction is required..."
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+              />
+            </div>
+          </form>
+        </ModalShell>
 
         {/* Modal: Maker-Checker Decision */}
-        {decidingItem && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-              <h3 className="font-bold text-slate-900 text-lg mb-1">
-                {decisionType === 'APPROVED' ? 'Approve' : 'Reject'} Adjustment Request
-              </h3>
-              <p className="text-xs text-slate-500 mb-4">
-                You are acting as Checker for this {decidingItem.type} of {formatPaise(decidingItem.amount_paise)}.
-              </p>
-
-              <form onSubmit={handleDecide} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Decision Note / Committee Minutes Reference (Optional)
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={decisionNote}
-                    onChange={(e) => setDecisionNote(e.target.value)}
-                    placeholder="e.g. Approved per Managing Committee resolution on 28-Oct-2026..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setDecidingItem(null)}
-                    className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className={`px-5 py-2 text-white text-xs font-bold rounded-xl ${
-                      decisionType === 'APPROVED'
-                        ? 'bg-emerald-600 hover:bg-emerald-700'
-                        : 'bg-rose-600 hover:bg-rose-700'
-                    }`}
-                  >
-                    {submitting ? 'Processing...' : `Confirm ${decisionType}`}
-                  </button>
-                </div>
-              </form>
+        <ModalShell
+          isOpen={Boolean(decidingItem)}
+          onClose={() => setDecidingItem(null)}
+          title={`${decisionType === 'APPROVED' ? 'Approve' : 'Reject'} Adjustment Request`}
+          subtitle={
+            decidingItem
+              ? `You are acting as Checker for this ${decidingItem.type} of ${formatPaise(decidingItem.amount_paise)}.`
+              : ''
+          }
+          isSaving={submitting}
+          saveLabel={`Confirm ${decisionType}`}
+          cancelLabel="Cancel"
+          savingLabel="Processing..."
+          onSave={handleDecide}
+          maxWidth="500px"
+        >
+          <form onSubmit={handleDecide} className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Decision Note / Committee Minutes Reference (Optional)
+              </label>
+              <textarea
+                rows={2}
+                value={decisionNote}
+                onChange={(e) => setDecisionNote(e.target.value)}
+                placeholder="e.g. Approved per Managing Committee resolution on 28-Oct-2026..."
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
             </div>
-          </div>
-        )}
+          </form>
+        </ModalShell>
       </div>
     </ShellLayout>
   );

@@ -6,6 +6,7 @@ import {
   Param,
   UseGuards,
   ParseUUIDPipe,
+  Inject,
 } from '@nestjs/common';
 import { JwtGuard } from '../../common/guards/jwt.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -20,7 +21,9 @@ import {
 @Controller()
 @UseGuards(JwtGuard)
 export class PollsController {
-  constructor(private pollsService: PollsService) {}
+  constructor(
+    @Inject(PollsService) private pollsService: PollsService
+  ) {}
 
   // ---------------------------------------------------------------------------
   // RESIDENT COMMUNITY POLL ENDPOINTS
@@ -97,6 +100,24 @@ export class PollsController {
       id,
       body.closesAt,
       body.reason
+    );
+    return { success };
+  }
+
+  @Post('admin/polls/:id/close')
+  @UseGuards(RolesGuard)
+  @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
+  async closePoll(
+    @CurrentUser('societyId') societyId: string,
+    @CurrentUser('userId') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const success = await this.pollsService.extendPollClosing(
+      societyId,
+      userId,
+      id,
+      new Date().toISOString(),
+      'Closed by administrator'
     );
     return { success };
   }

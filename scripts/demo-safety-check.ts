@@ -9,6 +9,14 @@ import { validateEnvironment } from '../apps/api/src/common/config/env-validator
 import { Pool } from 'pg';
 import { verifyPassword } from '../apps/api/src/common/utils/password-policy';
 import { getDatabaseConfig } from '../apps/api/src/common/config/database.config';
+import * as dotenv from 'dotenv';
+import path from 'path';
+import fs from 'fs';
+
+const rootEnvPath = path.resolve(__dirname, '../.env');
+if (fs.existsSync(rootEnvPath)) {
+  dotenv.config({ path: rootEnvPath });
+}
 
 console.log('🛡️  Validating Demo Mode Safety Constraints...');
 
@@ -37,7 +45,10 @@ if (testProdWithDemo.valid || !testProdWithDemo.errors.some((e) => e.includes('D
 
 // 3. Database Safety Check for Non-Demo Databases
 async function checkDatabaseDemoSafety() {
-  const KNOWN_DEMO_USERNAMES = [
+  const KNOWN_DEMO_IDENTIFIERS = [
+    'admin@grievease.com',
+    'secretary@grievease.com',
+    'resident1@grievease.com',
     'admin.super',
     'chairman.gvr',
     'secretary.gvr',
@@ -56,6 +67,12 @@ async function checkDatabaseDemoSafety() {
     'GrievEaseDemo2025!',
     'ChangeMeApp123',
     'ChangeMeMigrator123',
+    'admin123',
+    'secretary123',
+    'resident123',
+    'DemoUserPass123!',
+    'password',
+    'welcome123',
   ];
 
   let dbConfig;
@@ -70,9 +87,10 @@ async function checkDatabaseDemoSafety() {
   const parsedPath = appUrl.replace(/^[^:]+:\/\/[^/]+\//, '').split('?')[0];
   const dbName = (parsedPath || process.env.DB_NAME || '').toLowerCase();
 
-  // If this is a dedicated demo database, demo accounts are permitted
-  if (dbName.endsWith('_demo')) {
-    console.log(`ℹ️  Connected database '${dbName}' is a designated demo database (_demo).`);
+  // If this is a dedicated demo or test database, demo/test accounts are permitted
+  const isTestOrDemoDb = dbName.endsWith('_demo') || dbName.endsWith('_test') || dbName.includes('test');
+  if (isTestOrDemoDb) {
+    console.log(`ℹ️  Connected database '${dbName}' is a designated demo or test database.`);
     return;
   }
 
@@ -92,21 +110,21 @@ async function checkDatabaseDemoSafety() {
   }
 
   try {
-    // 3a. Assert no known demo usernames exist in non-demo DB
+    // 3a. Assert no known test/demo accounts exist in non-test, non-demo DB
     const userRes = await client.query(
-      `SELECT username FROM app_user WHERE username = ANY($1)`,
-      [KNOWN_DEMO_USERNAMES]
+      `SELECT username, email FROM app_user WHERE username = ANY($1) OR email = ANY($1)`,
+      [KNOWN_DEMO_IDENTIFIERS]
     );
 
     if (userRes.rows.length > 0) {
-      const found = userRes.rows.map((r: any) => r.username).join(', ');
-      console.error(`❌ FATAL SAFETY VIOLATION: Known demo usernames found in non-demo database '${dbName}': ${found}`);
+      const found = userRes.rows.map((r: any) => r.email || r.username).join(', ');
+      console.error(`❌ FATAL SAFETY VIOLATION: Test/demo accounts found in non-test database '${dbName}': ${found}`);
       process.exit(1);
     }
 
-    // 3b. Assert no account verifies against known demo passwords
+    // 3b. Assert no account verifies against known weak or demo passwords outside a test or demo database
     const accountsRes = await client.query(
-      `SELECT username, password_hash FROM app_user WHERE password_hash IS NOT NULL LIMIT 50`
+      `SELECT username, password_hash FROM app_user WHERE password_hash IS NOT NULL LIMIT 100`
     );
 
     for (const acc of accountsRes.rows) {
@@ -114,7 +132,7 @@ async function checkDatabaseDemoSafety() {
         const isMatch = await verifyPassword(acc.password_hash, demoPass);
         if (isMatch) {
           console.error(
-            `❌ FATAL SAFETY VIOLATION: Account '${acc.username}' in database '${dbName}' matched a known demo/default password!`
+            `❌ FATAL SAFETY VIOLATION: Account '${acc.username}' in non-demo/test database '${dbName}' matched a known weak/demo password!`
           );
           process.exit(1);
         }

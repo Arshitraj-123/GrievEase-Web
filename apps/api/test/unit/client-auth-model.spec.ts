@@ -178,7 +178,7 @@ describe('Client Auth Model & Security Safeguards', () => {
     });
 
     it('should refuse seed if NODE_ENV=production', async () => {
-      process.env.NODE_ENV = 'production';
+      (process.env as any).NODE_ENV = 'production';
       process.env.DEMO_MODE = 'true';
       process.env.DATABASE_URL = 'postgresql://gw_app:pass@localhost:5432/grievease_web_demo';
 
@@ -186,20 +186,20 @@ describe('Client Auth Model & Security Safeguards', () => {
     });
 
     it('should refuse seed if DEMO_MODE is not true', async () => {
-      process.env.NODE_ENV = 'development';
+      (process.env as any).NODE_ENV = 'development';
       process.env.DEMO_MODE = 'false';
       process.env.DATABASE_URL = 'postgresql://gw_app:pass@localhost:5432/grievease_web_demo';
 
       await expect(runDemoSeed()).rejects.toThrow(/DEMO_MODE=true is strictly required/);
     });
 
-    it('should refuse seed if database name does not end with _demo or _dev', async () => {
-      process.env.NODE_ENV = 'development';
+    it('should refuse seed if database name does not end with _demo', async () => {
+      (process.env as any).NODE_ENV = 'development';
       process.env.DEMO_MODE = 'true';
-      // grievease_web does not end with _demo or _dev
+      // grievease_web does not end with _demo
       process.env.DATABASE_URL = 'postgresql://gw_app:pass@localhost:5432/grievease_web';
 
-      await expect(runDemoSeed()).rejects.toThrow(/Database name must end with '_demo' or '_dev'/);
+      await expect(runDemoSeed()).rejects.toThrow(/Database name must end with '_demo'/);
     });
   });
 

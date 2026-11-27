@@ -22,6 +22,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { api } from '@/lib/api-client';
+import { DailySummaryCard } from '@/components/DailySummaryCard';
 
 export default function AdminDashboardPage() {
   const [society, setSociety] = useState<any>(null);
@@ -89,6 +90,9 @@ export default function AdminDashboardPage() {
             <span>Open Resolver Inbox</span>
           </Link>
         </div>
+
+        {/* Daily Summary Card (Counts, Exceptions, Print PDF) */}
+        <DailySummaryCard />
 
         {/* 1. Role-Aware KPI Cards */}
         <div>
@@ -335,6 +339,16 @@ export default function AdminDashboardPage() {
                 Society Settings
               </div>
               <span className="text-[10px] text-slate-400">Rate limits & Auto-close</span>
+            </Link>
+
+            <Link
+              href="/admin/settings/notification-routing"
+              className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-teal-500 transition-all text-center group"
+            >
+              <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-teal-600">
+                Notification Routing
+              </div>
+              <span className="text-[10px] text-slate-400">Super Admin Matrix</span>
             </Link>
           </div>
         </div>

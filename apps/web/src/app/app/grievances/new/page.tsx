@@ -26,11 +26,30 @@ import {
   CheckCircle2,
   AlertCircle,
   FileCheck,
+  Activity,
+  Building,
+  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api-client';
 import { useAccessibility } from '@/components/AccessibilityProvider';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
+  Zap: <Zap className="w-6 h-6 text-amber-500" />,
+  Droplets: <Droplets className="w-6 h-6 text-sky-500" />,
+  Wrench: <Wrench className="w-6 h-6 text-orange-500" />,
+  ArrowUpDown: <ArrowUpDown className="w-6 h-6 text-purple-500" />,
+  Trash2: <Trash2 className="w-6 h-6 text-emerald-500" />,
+  Shield: <Shield className="w-6 h-6 text-indigo-500" />,
+  Car: <Car className="w-6 h-6 text-blue-500" />,
+  Volume2: <Volume2 className="w-6 h-6 text-rose-500" />,
+  Activity: <Activity className="w-6 h-6 text-teal-500" />,
+  Building: <Building className="w-6 h-6 text-cyan-500" />,
+  Sparkles: <Sparkles className="w-6 h-6 text-yellow-500" />,
+  AlertTriangle: <AlertTriangle className="w-6 h-6 text-red-500" />,
+  FileText: <FileText className="w-6 h-6 text-violet-500" />,
+  HelpCircle: <HelpCircle className="w-6 h-6 text-slate-400" />,
+  // Kebab-case fallback slugs
   'water-supply': <Droplets className="w-6 h-6 text-sky-500" />,
   'electricity': <Zap className="w-6 h-6 text-amber-500" />,
   'cleanliness-garbage': <Trash2 className="w-6 h-6 text-emerald-500" />,
@@ -39,14 +58,24 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   'parking': <Car className="w-6 h-6 text-blue-500" />,
   'noise': <Volume2 className="w-6 h-6 text-rose-500" />,
   'maintenance-repairs': <Wrench className="w-6 h-6 text-orange-500" />,
+  'pest-control': <AlertTriangle className="w-6 h-6 text-red-500" />,
+  'swimming-pool': <Activity className="w-6 h-6 text-teal-500" />,
+  'gym': <Activity className="w-6 h-6 text-teal-500" />,
+  'clubhouse': <Building className="w-6 h-6 text-cyan-500" />,
+  'garden': <Sparkles className="w-6 h-6 text-yellow-500" />,
+  'billing': <FileText className="w-6 h-6 text-violet-500" />,
 };
 
 interface CategoryOption {
   id: string;
-  name_en: string;
-  name_hi: string;
+  name_en?: string;
+  name_hi?: string;
+  nameEn?: string;
+  nameHi?: string;
   icon: string;
-  requires_photo: boolean;
+  requires_photo?: boolean;
+  requiresPhoto?: boolean;
+  sort?: number;
 }
 
 interface EvidenceFile {
@@ -62,6 +91,8 @@ function NewGrievanceForm() {
   const { t, locale } = useAccessibility();
 
   const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [areaTags, setAreaTags] = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [title, setTitle] = useState('');
@@ -85,17 +116,27 @@ function NewGrievanceForm() {
   const [autosaveStatus, setAutosaveStatus] = useState<string>('');
   const autosaveTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // 1. Initial Load: Categories, Area Tags, QR Slug Pre-fill, and Autosaved Draft
-  useEffect(() => {
-    // Categories
+  const fetchCategories = () => {
+    setCategoriesLoading(true);
+    setCategoriesError(null);
     api.getCategories()
       .then((data: any[]) => {
         if (Array.isArray(data) && data.length > 0) {
           setCategories(data);
           if (!selectedCategory) setSelectedCategory(data[0].id);
+        } else {
+          setCategories([]);
         }
       })
-      .catch(() => {});
+      .catch((err: any) => {
+        setCategoriesError(err.message || (locale === 'hi' ? 'श्रेणियां लोड करने में विफल' : 'Failed to load categories'));
+      })
+      .finally(() => setCategoriesLoading(false));
+  };
+
+  // 1. Initial Load: Categories, Area Tags, QR Slug Pre-fill, and Autosaved Draft
+  useEffect(() => {
+    fetchCategories();
 
     // Area Tags
     api.getAreaTags()
@@ -224,27 +265,52 @@ function NewGrievanceForm() {
 
   // 4. Submit Grievance
   const handleSubmit = async (confirmDuplicate: boolean = false) => {
+    console.log('handleSubmit called:', { confirmDuplicate, title, description, selectedCategory, occurredAt });
     setFormError(null);
 
     // Validate title 10-100 chars
     if (title.trim().length < 10 || title.trim().length > 100) {
+      console.log('Validation failed: title length', title.trim().length);
       setFormError('Title must be between 10 and 100 characters.');
       return;
     }
 
     if (!description.trim()) {
+      console.log('Validation failed: description empty');
       setFormError('Please provide a detailed description of the grievance.');
       return;
     }
 
     if (!selectedCategory) {
-      setFormError('Please select a category for your grievance.');
+      console.log('Validation failed: no category');
+      setFormError(
+        locale === 'hi'
+          ? 'कृपया अपनी शिकायत के लिए एक श्रेणी चुनें।'
+          : 'Please select a category for your grievance.'
+      );
+      return;
+    }
+
+    const activeCat = categories.find((c) => c.id === selectedCategory);
+    const requiresPhoto = activeCat?.requires_photo ?? (activeCat as any)?.requiresPhoto ?? false;
+    if (requiresPhoto && evidenceList.length === 0) {
+      console.log('Validation failed: requiresPhoto');
+      setFormError(
+        locale === 'hi'
+          ? 'इस श्रेणी के लिए फोटो प्रमाण अपलोड करना अनिवार्य है।'
+          : 'Photo evidence is required for this category. Please upload an image.'
+      );
       return;
     }
 
     // Occurred at cannot be in future
     if (new Date(occurredAt).getTime() > Date.now() + 60000) {
-      setFormError('Occurred date/time cannot be in the future.');
+      console.log('Validation failed: occurredAt in future');
+      setFormError(
+        locale === 'hi'
+          ? 'घटना का समय भविष्य का नहीं हो सकता।'
+          : 'Occurred date/time cannot be in the future.'
+      );
       return;
     }
 
@@ -264,7 +330,9 @@ function NewGrievanceForm() {
         evidenceKeys: evidenceList.map((e) => e.storageKey),
       };
 
+      console.log('Sending payload to api.submitGrievance:', payload);
       const res = await api.submitGrievance(payload);
+      console.log('api.submitGrievance SUCCESS response:', res);
 
       // Clean server-side draft
       api.cancelDraft().catch(() => {});
@@ -275,12 +343,14 @@ function NewGrievanceForm() {
       if (res.expectedResolutionDate) queryParams.set('expected', res.expectedResolutionDate);
       if (res.assignedLevel) queryParams.set('level', res.assignedLevel.toString());
 
-      router.push(`/app/grievances/${res.publicId}/confirmed?${queryParams.toString()}`);
+      const targetUrl = `/app/grievances/${res.publicId}/confirmed?${queryParams.toString()}`;
+      window.location.href = targetUrl;
     } catch (err: any) {
+      console.log('api.submitGrievance CATCH error:', err, 'code:', err?.code);
       if (err instanceof ApiError && err.code === 'DUPLICATE_WARNING') {
         setDuplicateWarning(err.data?.matches || [{ title: 'Similar existing complaint' }]);
       } else {
-        setFormError(err.message || 'Failed to submit grievance. Please verify details.');
+        setFormError(err.message || (locale === 'hi' ? 'शिकायत दर्ज करने में विफल। कृपया विवरण जांचें।' : 'Failed to submit grievance. Please verify details.'));
       }
     } finally {
       setSubmitting(false);
@@ -288,8 +358,10 @@ function NewGrievanceForm() {
   };
 
   const getCategoryName = (c: CategoryOption) => {
-    if (locale === 'hi' && c.name_hi) return c.name_hi;
-    return c.name_en;
+    if (locale === 'hi') {
+      return c.name_hi || c.nameHi || c.name_en || c.nameEn || 'श्रेणी';
+    }
+    return c.name_en || c.nameEn || c.name_hi || c.nameHi || 'Category';
   };
 
   return (
@@ -302,7 +374,7 @@ function NewGrievanceForm() {
               href="/app/grievances"
               className="text-xs text-teal-600 dark:text-teal-400 font-semibold hover:underline inline-flex items-center gap-1"
             >
-              ← Back to Grievances
+              ← {locale === 'hi' ? 'शिकायतों पर वापस जाएं' : 'Back to Grievances'}
             </Link>
             {autosaveStatus && (
               <span className="text-[11px] text-teal-600 dark:text-teal-400 font-medium animate-pulse">
@@ -325,37 +397,66 @@ function NewGrievanceForm() {
           </div>
         )}
 
-        {/* 1. Category 8-Grid (Responsive 2 cols on 360px, 4 cols on tablet+) */}
+        {/* 1. Category Grid */}
         <div className="space-y-2">
           <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
             {t.grievances.selectCategory} <span className="text-rose-500">*</span>
           </label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {categories.map((c) => {
-              const isSelected = selectedCategory === c.id;
-              const iconNode = CATEGORY_ICONS[c.icon] || <HelpCircle className="w-6 h-6 text-slate-400" />;
 
-              return (
-                <button
-                  type="button"
-                  key={c.id}
-                  onClick={() => setSelectedCategory(c.id)}
-                  className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[96px] transition-all group ${
-                    isSelected
-                      ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 shadow-sm ring-2 ring-teal-500/20'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
-                  }`}
-                >
-                  <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 w-fit group-hover:scale-105 transition-transform">
-                    {iconNode}
-                  </div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1 mt-2">
-                    {getCategoryName(c)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {categoriesLoading ? (
+            <div className="p-8 text-center text-xs text-slate-500 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 animate-pulse">
+              {locale === 'hi' ? 'श्रेणियां लोड हो रही हैं...' : 'Loading grievance categories...'}
+            </div>
+          ) : categoriesError || categories.length === 0 ? (
+            <div className="p-6 text-center rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 space-y-3">
+              <p className="text-xs font-semibold">
+                {categoriesError || (locale === 'hi' ? 'कोई श्रेणी उपलब्ध नहीं है।' : 'No grievance categories available.')}
+              </p>
+              <button
+                type="button"
+                onClick={fetchCategories}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{locale === 'hi' ? 'पुनः प्रयास करें' : 'Retry'}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {categories.map((c) => {
+                const isSelected = selectedCategory === c.id;
+                const iconNode = CATEGORY_ICONS[c.icon] || <HelpCircle className="w-6 h-6 text-slate-400" />;
+                const reqPhoto = c.requires_photo ?? (c as any).requiresPhoto;
+
+                return (
+                  <button
+                    type="button"
+                    key={c.id}
+                    onClick={() => setSelectedCategory(c.id)}
+                    className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[105px] transition-all group ${
+                      isSelected
+                        ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 shadow-sm ring-2 ring-teal-500/20'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 w-fit group-hover:scale-105 transition-transform">
+                        {iconNode}
+                      </div>
+                      {reqPhoto && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                          {locale === 'hi' ? 'फोटो' : 'Photo'}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1 mt-2">
+                      {getCategoryName(c)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* 2. Title & Description */}

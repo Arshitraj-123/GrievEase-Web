@@ -8,6 +8,7 @@ import {
   Query,
   UseGuards,
   Req,
+  Inject,
 } from '@nestjs/common';
 import { AmenitiesService } from './amenities.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -25,7 +26,7 @@ import {
 @UseGuards(JwtGuard, RolesGuard)
 export class AmenitiesController {
   constructor(
-    private readonly amenitiesService: AmenitiesService,
+    @Inject(AmenitiesService) private readonly amenitiesService: AmenitiesService,
   ) {}
 
   // ─── Resident Endpoints ──────────────────────────────────────────────────
@@ -114,7 +115,9 @@ export class AmenitiesController {
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN')
 export class AdminAmenitiesController {
-  constructor(private readonly amenitiesService: AmenitiesService) {}
+  constructor(
+    @Inject(AmenitiesService) private readonly amenitiesService: AmenitiesService,
+  ) {}
 
   @Post()
   async createAmenity(@CurrentUser() user: any, @Body() body: any) {
@@ -182,8 +185,8 @@ export class AdminAmenitiesController {
     @Query('to') to: string,
   ) {
     const fromDate = from || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const toDate = to || new Date().toISOString();
-    return this.amenitiesService.getAmenityReports(user.societyId, fromDate, toDate);
+    const targetTo = to || new Date().toISOString();
+    return this.amenitiesService.getAmenityReports(user.societyId, fromDate, targetTo);
   }
 }
 
@@ -191,7 +194,9 @@ export class AdminAmenitiesController {
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('GUARD', 'SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN')
 export class GuardAmenitiesController {
-  constructor(private readonly amenitiesService: AmenitiesService) {}
+  constructor(
+    @Inject(AmenitiesService) private readonly amenitiesService: AmenitiesService,
+  ) {}
 
   @Get('today')
   async getTodaysBookings(@CurrentUser() user: any) {

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { api } from '@/lib/api-client';
 import { fallbackEmergencyContacts } from '@/lib/fallback-community';
 import { EmergencyContactDto } from '@grievease/contracts';
@@ -185,89 +186,78 @@ export default function AdminEmergencyContactsPage() {
         </div>
 
         {/* Add Modal */}
-        {showAdd && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900 mb-4">Add Emergency Helpline</h3>
-              <form onSubmit={handleAddSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Contact / Desk Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Main Gate Security Control"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as any)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  >
-                    <option value="security">Security Gate</option>
-                    <option value="ambulance">Ambulance</option>
-                    <option value="fire">Fire Brigade</option>
-                    <option value="police">Police Station</option>
-                    <option value="water_board">Water Supply Board</option>
-                    <option value="electricity_board">Electricity Helpline</option>
-                    <option value="lift_service">Lift Service / Emergency Braking</option>
-                    <option value="other">Other Helpline</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Phone Number (with tel link) *
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="e.g. 022-26543210 or +91-98200-11223"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Notes / Location (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Gate 1 Security cabin, 24/7 manned"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowAdd(false)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl"
-                  >
-                    Save Helpline
-                  </button>
-                </div>
-              </form>
+        <ModalShell
+          isOpen={showAdd}
+          onClose={() => setShowAdd(false)}
+          title="Add Emergency Helpline"
+          subtitle="Display 24/7 emergency contacts to all residents and guards."
+          icon={<PhoneCall className="w-5 h-5 text-red-600" />}
+          saveLabel="Save Helpline"
+          cancelLabel="Cancel"
+          onSave={handleAddSubmit}
+          maxWidth="500px"
+        >
+          <form onSubmit={handleAddSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Contact / Desk Name *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Main Gate Security Control"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm"
+              />
             </div>
-          </div>
-        )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Category</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as any)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm"
+              >
+                <option value="security">Security Gate</option>
+                <option value="ambulance">Ambulance</option>
+                <option value="fire">Fire Brigade</option>
+                <option value="police">Police Station</option>
+                <option value="water_board">Water Supply Board</option>
+                <option value="electricity_board">Electricity Helpline</option>
+                <option value="lift_service">Lift Service / Emergency Braking</option>
+                <option value="other">Other Helpline</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Phone Number (with tel link) *
+              </label>
+              <input
+                type="tel"
+                required
+                placeholder="e.g. 022-26543210 or +91-98200-11223"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Notes / Location (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Gate 1 Security cabin, 24/7 manned"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm"
+              />
+            </div>
+          </form>
+        </ModalShell>
       </div>
     </ShellLayout>
   );

@@ -3,11 +3,13 @@ import {
   Get,
   Post,
   Put,
+  Delete,
   Body,
   Param,
   Query,
   Req,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { CmsService } from './cms.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -28,7 +30,9 @@ import {
 
 @Controller(['cms', 'api/cms'])
 export class PublicCmsController {
-  constructor(private cmsService: CmsService) {}
+  constructor(
+    @Inject(CmsService) private cmsService: CmsService
+  ) {}
 
   @Get('faq')
   async getFaqs(@Query('societyId') societyId?: string) {
@@ -58,7 +62,9 @@ export class PublicCmsController {
 @Controller(['cms/resident', 'api/cms/resident'])
 @UseGuards(JwtGuard)
 export class ResidentCmsController {
-  constructor(private cmsService: CmsService) {}
+  constructor(
+    @Inject(CmsService) private cmsService: CmsService
+  ) {}
 
   @Post('testimonials')
   async submitTestimonial(@CurrentUser() user: any, @Body() body: any) {
@@ -101,7 +107,9 @@ export class ResidentCmsController {
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
 export class AdminCmsController {
-  constructor(private cmsService: CmsService) {}
+  constructor(
+    @Inject(CmsService) private cmsService: CmsService
+  ) {}
 
   @Get('faq')
   async getAllFaqs(@CurrentUser() user: any) {
@@ -112,6 +120,11 @@ export class AdminCmsController {
   async saveFaq(@CurrentUser() user: any, @Body() body: any) {
     const validated = FaqItemSchema.parse(body);
     return this.cmsService.saveFaq(validated, user.societyId, user.userId);
+  }
+
+  @Delete('faq/:id')
+  async deleteFaq(@CurrentUser() user: any, @Param('id') id: string) {
+    return this.cmsService.deleteFaq(user.societyId, id);
   }
 
   @Get('testimonials')
@@ -135,6 +148,7 @@ export class AdminCmsController {
   }
 
   @Put('contact-requests/:id')
+  @Post('contact-requests/:id/status')
   async updateContactRequest(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -178,7 +192,7 @@ export class AdminCmsController {
     return this.cmsService.getSiteSettings(user.societyId);
   }
 
-  @Put('settings/:key')
+  @Put(['settings/:key', 'site-settings/:key'])
   async updateSetting(
     @CurrentUser() user: any,
     @Param('key') key: string,

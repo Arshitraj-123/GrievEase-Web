@@ -3,11 +3,13 @@ import {
   Get,
   Post,
   Put,
+  Delete,
   Body,
   Param,
   Query,
   UseGuards,
   ParseUUIDPipe,
+  Inject,
 } from '@nestjs/common';
 import { JwtGuard } from '../../common/guards/jwt.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -23,7 +25,9 @@ import {
 @Controller()
 @UseGuards(JwtGuard)
 export class DirectoryController {
-  constructor(private directoryService: DirectoryService) {}
+  constructor(
+    @Inject(DirectoryService) private directoryService: DirectoryService
+  ) {}
 
   // ---------------------------------------------------------------------------
   // RESIDENT DIRECTORY ENDPOINTS
@@ -68,7 +72,7 @@ export class DirectoryController {
     return this.directoryService.getOfficeBearers(societyId);
   }
 
-  @Get('emergency-contacts')
+  @Get(['emergency-contacts', 'directory/emergency-contacts'])
   async getEmergencyContacts(@CurrentUser('societyId') societyId: string) {
     return this.directoryService.getEmergencyContacts(societyId);
   }
@@ -96,6 +100,15 @@ export class DirectoryController {
   // ADMIN DIRECTORY ENDPOINTS
   // ---------------------------------------------------------------------------
 
+  @Get('admin/directory/overview')
+  @UseGuards(RolesGuard)
+  @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
+  async getDirectoryOverview(@CurrentUser('societyId') societyId: string) {
+    const contacts = await this.directoryService.getEmergencyContacts(societyId);
+    const bearers = await this.directoryService.getOfficeBearers(societyId);
+    return { emergencyContacts: contacts, officeBearers: bearers };
+  }
+
   @Post('admin/emergency-contacts')
   @UseGuards(RolesGuard)
   @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
@@ -106,6 +119,37 @@ export class DirectoryController {
   ) {
     const parsed = CreateEmergencyContactSchema.parse(body);
     return this.directoryService.createEmergencyContact(societyId, userId, parsed);
+  }
+
+  @Delete('admin/emergency-contacts/:id')
+  @UseGuards(RolesGuard)
+  @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
+  async deleteEmergencyContact(
+    @CurrentUser('societyId') societyId: string,
+    @Param('id', ParseUUIDPipe) id: string
+  ) {
+    return this.directoryService.deleteEmergencyContact(societyId, id);
+  }
+
+  @Post('admin/service-providers')
+  @UseGuards(RolesGuard)
+  @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
+  async createServiceProvider(
+    @CurrentUser('societyId') societyId: string,
+    @Body() body: any
+  ) {
+    return this.directoryService.createServiceProvider(societyId, body);
+  }
+
+  @Put('admin/service-providers/:id/approval')
+  @UseGuards(RolesGuard)
+  @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
+  async updateServiceProviderApproval(
+    @CurrentUser('societyId') societyId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any
+  ) {
+    return this.directoryService.updateServiceProviderApproval(societyId, id, body);
   }
 
   @Post('admin/directory/reviews/:id/moderate')

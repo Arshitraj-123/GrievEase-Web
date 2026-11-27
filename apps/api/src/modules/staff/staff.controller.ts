@@ -8,6 +8,7 @@ import {
   UseGuards,
   ParseUUIDPipe,
   BadRequestException,
+  Inject,
 } from '@nestjs/common';
 import { JwtGuard } from '../../common/guards/jwt.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -29,8 +30,8 @@ import {
 @UseGuards(JwtGuard)
 export class StaffController {
   constructor(
-    private staffService: StaffService,
-    private passService: StaffPassService
+    @Inject(StaffService) private staffService: StaffService,
+    @Inject(StaffPassService) private passService: StaffPassService
   ) {}
 
   // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { pool } from '../../database/db';
+import { pool, withTenantContext } from '../../database/db';
 import { computeAuditHash, verifyChain, VerificationResult } from '../../cli/verify-audit';
 import { stringify } from 'csv-stringify/sync';
 
@@ -30,10 +30,7 @@ export interface AuditFilterParams {
 @Injectable()
 export class AuditService {
   async append(params: AuditAppendParams): Promise<{ seq: number; hash: string }> {
-    const client = await pool.connect();
-    try {
-      await client.query("SELECT set_config('app.is_super_admin', 'true', false)");
-
+    return withTenantContext(params.societyId, params.actorId || null, true, async (_txDb, client) => {
       const latestRes = await client.query(`
         SELECT seq, hash FROM audit_log
         WHERE society_id = $1
@@ -82,10 +79,7 @@ export class AuditService {
       ]);
 
       return { seq: newSeq, hash: entryHash };
-    } finally {
-      await client.query("SELECT set_config('app.is_super_admin', 'false', false)").catch(() => {});
-      client.release();
-    }
+    });
   }
 
   async verify(societyId: string): Promise<VerificationResult> {

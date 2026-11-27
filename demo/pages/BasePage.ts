@@ -1,9 +1,9 @@
-import { Page, expect } from '@playwright/test';
-import path from 'path';
-import fs from 'fs';
+import type { Page } from '@playwright/test';
+import * as path from 'path';
+import * as fs from 'fs';
 
 export class BasePage {
-  constructor(public page: Page, public lang: 'en' | 'hi' = 'en') {}
+  constructor(public page: Page, public lang: 'en' | 'hi' = 'en') { }
 
   async recordStep(
     sceneId: string,
@@ -14,7 +14,7 @@ export class BasePage {
   ) {
     // 1. Update Injected Overlay
     await this.page.evaluate(
-      ({ sId, sNum, total, cap }) => {
+      ({ sId, sNum, total, cap }: { sId: string; sNum: number; total: number; cap: string }) => {
         if (typeof (window as any).__updateDemoOverlay === 'function') {
           (window as any).__updateDemoOverlay(sId, sNum, total, cap);
         }
@@ -24,7 +24,7 @@ export class BasePage {
 
     // 2. Element Highlight
     if (highlightSelector) {
-      await this.page.evaluate((sel) => {
+      await this.page.evaluate((sel?: string) => {
         if (typeof (window as any).__highlightElement === 'function') {
           (window as any).__highlightElement(sel);
         }
@@ -63,7 +63,7 @@ export class BasePage {
     await el.scrollIntoViewIfNeeded();
 
     // Subtle highlight before clicking
-    await this.page.evaluate((sel) => {
+    await this.page.evaluate((sel: string) => {
       if (typeof (window as any).__highlightElement === 'function') {
         (window as any).__highlightElement(sel);
       }
@@ -105,8 +105,8 @@ export class BasePage {
     await this.page.goto('/login');
     await this.page.waitForLoadState('domcontentloaded');
 
-    await this.humanType('input[name="username"], input[id="username"]', username);
-    await this.humanType('input[name="password"], input[id="password"]', password);
+    await this.humanType('input#login-username, input[name="username"], input[id="username"]', username);
+    await this.humanType('input#login-password, input[name="password"], input[id="password"], input[type="password"]', password);
     await this.humanClick('button[type="submit"]');
 
     await this.page.waitForTimeout(600);
@@ -114,7 +114,7 @@ export class BasePage {
 
   async showTitleCard(sceneId: string, title: string, role: string, goal: string) {
     await this.page.evaluate(
-      ({ sId, t, r, g }) => {
+      ({ sId, t, r, g }: { sId: string; t: string; r: string; g: string }) => {
         if (typeof (window as any).__showSceneTitleCard === 'function') {
           return (window as any).__showSceneTitleCard(sId, t, r, g);
         }

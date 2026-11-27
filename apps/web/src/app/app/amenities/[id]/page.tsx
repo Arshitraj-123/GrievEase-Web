@@ -26,10 +26,11 @@ export default function AmenityBookingDetailPage({
   const resolvedParams = use(params);
   const amenityId = resolvedParams.id;
   const router = useRouter();
-  const { t } = useAccessibility();
+  const { t, locale } = useAccessibility();
 
   const [amenity, setAmenity] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Form State
   const [selectedDate, setSelectedDate] = useState(() => {
@@ -49,41 +50,46 @@ export default function AmenityBookingDetailPage({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [bookingSuccess, setBookingSuccess] = useState<any>(null);
 
-  useEffect(() => {
+  const fetchAmenity = () => {
+    setLoading(true);
+    setLoadError(null);
     api
       .getAmenity(amenityId)
-      .then((data) => setAmenity(data))
-      .catch(() => {
-        setAmenity({
-          id: amenityId,
-          name: 'Clubhouse Banquet Hall',
-          type: 'CLUBHOUSE',
-          description: 'Spacious air-conditioned banquet hall with seating for up to 100 people.',
-          rules: '1. Music strictly off by 10:00 PM.\n2. Catering cleanup is the resident responsibility.\n3. Security deposit refunded after inspection.',
-          mode: 'EXCLUSIVE',
-          capacity_total: 100,
-          slot_minutes: 120,
-          min_slots: 1,
-          max_slots: 4,
-          fee_mode: 'PER_SLOT',
-          fee_paise: 150000,
-          deposit_paise: 300000,
-          fee_collection: 'COLLECT_BEFORE_CONFIRM',
-          hold_hours: 24,
-          requires_approval: false,
-        });
+      .then((data) => {
+        if (!data) throw new Error('Amenity not found');
+        setAmenity(data);
+      })
+      .catch((err) => {
+        setLoadError(
+          err.message ||
+            (locale === 'hi'
+              ? 'सुविधा विवरण लोड करने में विफल।'
+              : 'Failed to load amenity details.')
+        );
       })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchAmenity();
   }, [amenityId]);
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!acceptedRules) {
-      setErrorMsg('Please read and accept the amenity rules before booking.');
+      setErrorMsg(
+        locale === 'hi'
+          ? 'कृपया बुकिंग से पहले सुविधा के नियमों को पढ़ें और स्वीकार करें।'
+          : 'Please read and accept the amenity rules before booking.'
+      );
       return;
     }
     if (!purpose.trim()) {
-      setErrorMsg('Please enter the purpose of your booking.');
+      setErrorMsg(
+        locale === 'hi'
+          ? 'कृपया अपनी बुकिंग का उद्देश्य दर्ज करें।'
+          : 'Please enter the purpose of your booking.'
+      );
       return;
     }
 
@@ -103,7 +109,12 @@ export default function AmenityBookingDetailPage({
       });
       setBookingSuccess(res);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to complete booking. Please check rules.');
+      setErrorMsg(
+        err.message ||
+          (locale === 'hi'
+            ? 'बुकिंग पूरी करने में विफल। कृपया नियमों की जांच करें।'
+            : 'Failed to complete booking. Please check rules.')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -113,7 +124,35 @@ export default function AmenityBookingDetailPage({
     return (
       <ShellLayout role="RESIDENT">
         <div className="text-center py-12 text-slate-400 text-sm">
-          Loading amenity details...
+          {locale === 'hi' ? 'सुविधा विवरण लोड हो रहा है...' : 'Loading amenity details...'}
+        </div>
+      </ShellLayout>
+    );
+  }
+
+  if (loadError || !amenity) {
+    return (
+      <ShellLayout role="RESIDENT">
+        <div className="max-w-md mx-auto p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-4 my-12">
+          <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            {loadError || (locale === 'hi' ? 'सुविधा नहीं मिली' : 'Amenity not found')}
+          </h2>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            <Link
+              href="/app/amenities"
+              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold"
+            >
+              {locale === 'hi' ? 'सुविधाओं पर वापस जाएं' : 'Back to Amenities'}
+            </Link>
+            <button
+              type="button"
+              onClick={fetchAmenity}
+              className="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold"
+            >
+              {locale === 'hi' ? 'पुनः प्रयास करें' : 'Retry'}
+            </button>
+          </div>
         </div>
       </ShellLayout>
     );
@@ -165,7 +204,7 @@ export default function AmenityBookingDetailPage({
                 <p>
                   Your booking slot is held temporarily. Please visit the society office within{' '}
                   <strong>{amenity.hold_hours || 24} hours</strong> to pay{' '}
-                  <strong>{formatPaise(calculatedFee + (amenity.deposit_paise || 0))}</strong> in cash.
+                  <strong>{formatPaise(Number(calculatedFee) + Number(amenity.deposit_paise || 0))}</strong> in cash.
                 </p>
               </div>
             )}
@@ -322,21 +361,21 @@ export default function AmenityBookingDetailPage({
               <div className="flex justify-between text-slate-600 dark:text-slate-400">
                 <span>Booking Fee ({slotCount} slot(s)):</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {calculatedFee > 0 ? formatPaise(calculatedFee) : 'Free'}
+                  {Number(calculatedFee) > 0 ? formatPaise(Number(calculatedFee)) : 'Free'}
                 </span>
               </div>
-              {amenity?.deposit_paise > 0 && (
+              {Number(amenity?.deposit_paise) > 0 && (
                 <div className="flex justify-between text-slate-600 dark:text-slate-400">
                   <span>Refundable Security Deposit:</span>
                   <span className="font-bold text-slate-900 dark:text-white">
-                    {formatPaise(amenity.deposit_paise)}
+                    {formatPaise(Number(amenity.deposit_paise))}
                   </span>
                 </div>
               )}
               <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-700 text-sm font-black text-slate-900 dark:text-white">
                 <span>Total Payable at Office:</span>
                 <span className="text-teal-600">
-                  {formatPaise(calculatedFee + (amenity?.deposit_paise || 0))}
+                  {formatPaise(Number(calculatedFee) + Number(amenity?.deposit_paise || 0))}
                 </span>
               </div>
             </div>

@@ -8,6 +8,7 @@ import {
   Query,
   UseGuards,
   ParseUUIDPipe,
+  Inject,
 } from '@nestjs/common';
 import { JwtGuard } from '../../common/guards/jwt.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -22,7 +23,9 @@ import {
 @Controller()
 @UseGuards(JwtGuard)
 export class NoticesController {
-  constructor(private noticesService: NoticesService) {}
+  constructor(
+    @Inject(NoticesService) private noticesService: NoticesService
+  ) {}
 
   // ---------------------------------------------------------------------------
   // RESIDENT NOTICEBOARD ENDPOINTS
@@ -103,6 +106,18 @@ export class NoticesController {
   ) {
     const parsed = UpdateNoticeSchema.parse(body);
     const success = await this.noticesService.updateNotice(societyId, userId, id, parsed);
+    return { success };
+  }
+
+  @Post('admin/notices/:id/archive')
+  @UseGuards(RolesGuard)
+  @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
+  async archiveNotice(
+    @CurrentUser('societyId') societyId: string,
+    @CurrentUser('userId') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const success = await this.noticesService.updateNotice(societyId, userId, id, { status: 'ARCHIVED' } as any);
     return { success };
   }
 

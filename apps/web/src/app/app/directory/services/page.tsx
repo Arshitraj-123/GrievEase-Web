@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { useAccessibility } from '@/components/AccessibilityProvider';
 import { api } from '@/lib/api-client';
 import { fallbackServiceProviders } from '@/lib/fallback-community';
@@ -231,88 +232,79 @@ export default function ServicesDirectoryPage() {
         )}
 
         {/* Review Modal */}
-        {reviewModalProvider && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-            <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-2xl">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Review {reviewModalProvider.name}
-                </h3>
-                <button
-                  onClick={() => setReviewModalProvider(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[44px] min-w-[44px] flex items-center justify-center"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+        <ModalShell
+          isOpen={Boolean(reviewModalProvider)}
+          onClose={() => setReviewModalProvider(null)}
+          title={reviewModalProvider ? `Review ${reviewModalProvider.name}` : 'Review Provider'}
+          subtitle="Rate provider service quality and punctuality for society directory."
+          icon={<Star className="w-5 h-5 text-amber-500 fill-amber-500" />}
+          maxWidth="500px"
+        >
+          {reviewSuccess ? (
+            <div className="py-8 text-center space-y-2 text-green-600">
+              <CheckCircle2 className="w-12 h-12 mx-auto" />
+              <p className="text-sm font-bold">Review submitted successfully!</p>
+            </div>
+          ) : (
+            <form onSubmit={handleReviewSubmit} className="space-y-4">
+              {/* Stars selector */}
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-2">
+                  Star Rating (1 to 5):
+                </label>
+                <div className="flex items-center gap-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setReviewStars(star)}
+                      className="p-2 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-950/40 min-h-[44px] min-w-[44px] flex items-center justify-center transition"
+                    >
+                      <Star
+                        className={`w-7 h-7 ${
+                          star <= reviewStars
+                            ? 'fill-amber-500 text-amber-500'
+                            : 'text-slate-300 dark:text-slate-600'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              {reviewSuccess ? (
-                <div className="py-8 text-center space-y-2 text-green-600">
-                  <CheckCircle2 className="w-12 h-12 mx-auto" />
-                  <p className="text-sm font-bold">Review submitted successfully!</p>
-                </div>
-              ) : (
-                <form onSubmit={handleReviewSubmit} className="space-y-4">
-                  {/* Stars selector */}
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-2">
-                      Star Rating (1 to 5):
-                    </label>
-                    <div className="flex items-center gap-2">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          onClick={() => setReviewStars(star)}
-                          className="p-2 rounded-xl hover:bg-amber-50 min-h-[44px] min-w-[44px] flex items-center justify-center"
-                        >
-                          <Star
-                            className={`w-7 h-7 ${
-                              star <= reviewStars
-                                ? 'fill-amber-500 text-amber-500'
-                                : 'text-slate-300 dark:text-slate-600'
-                            }`}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+              {/* Comment */}
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                  Comment / Feedback (Optional):
+                </label>
+                <textarea
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  rows={3}
+                  placeholder="Share your experience (punctuality, charges, quality)..."
+                  className="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
 
-                  {/* Comment */}
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">
-                      Comment / Feedback (Optional):
-                    </label>
-                    <textarea
-                      value={reviewComment}
-                      onChange={(e) => setReviewComment(e.target.value)}
-                      rows={3}
-                      placeholder="Share your experience (punctuality, charges, quality)..."
-                      className="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    />
-                  </div>
-
-                  <div className="flex justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setReviewModalProvider(null)}
-                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold min-h-[44px]"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isSubmittingReview}
-                      className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold min-h-[44px] disabled:opacity-50"
-                    >
-                      {isSubmittingReview ? 'Submitting...' : 'Submit Review'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
-        )}
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setReviewModalProvider(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold min-h-[44px]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingReview}
+                  className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold min-h-[44px] disabled:opacity-50"
+                >
+                  {isSubmittingReview ? 'Submitting...' : 'Submit Review'}
+                </button>
+              </div>
+            </form>
+          )}
+        </ModalShell>
       </div>
     </ShellLayout>
   );

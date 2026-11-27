@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { api } from '@/lib/api-client';
 import { formatPaise } from '@grievease/contracts';
 import {
@@ -325,193 +326,180 @@ export default function AdminBillCyclesPage() {
         )}
 
         {/* Modal: New Bill Cycle Preview & Creation */}
-        {showCreateModal && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 my-8">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                <div>
-                  <h3 className="font-bold text-slate-900 text-lg">Generate Bill Cycle</h3>
-                  <p className="text-xs text-slate-500">
-                    Prepare maintenance bills for all flats and preview line items before commit.
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowCreateModal(false)}
-                  className="text-slate-400 hover:text-slate-600"
-                >
-                  <XCircle className="w-5 h-5" />
-                </button>
+        <ModalShell
+          isOpen={showCreateModal}
+          onClose={() => setShowCreateModal(false)}
+          title="Generate Bill Cycle"
+          subtitle="Prepare maintenance bills for all flats and preview line items before commit."
+          maxWidth="min(720px, 100%)"
+        >
+          {!previewResult ? (
+            <form onSubmit={handlePreview} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Cycle Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cycleForm.name}
+                  onChange={(e) => setCycleForm({ ...cycleForm, name: e.target.value })}
+                  placeholder="e.g. November 2026 Maintenance"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
+                />
               </div>
 
-              {!previewResult ? (
-                <form onSubmit={handlePreview} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Cycle Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={cycleForm.name}
-                      onChange={(e) => setCycleForm({ ...cycleForm, name: e.target.value })}
-                      placeholder="e.g. November 2026 Maintenance"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Period Start *
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        value={cycleForm.periodStart}
-                        onChange={(e) =>
-                          setCycleForm({ ...cycleForm, periodStart: e.target.value })
-                        }
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Period End *
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        value={cycleForm.periodEnd}
-                        onChange={(e) => setCycleForm({ ...cycleForm, periodEnd: e.target.value })}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Due Date *
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        value={cycleForm.dueDate}
-                        onChange={(e) => setCycleForm({ ...cycleForm, dueDate: e.target.value })}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Select Bill Heads */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-2">
-                      Included Bill Heads ({cycleForm.headIds.length} selected)
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-slate-50 rounded-xl border border-slate-200">
-                      {heads.map((h) => {
-                        const checked = cycleForm.headIds.includes(h.id);
-                        return (
-                          <div
-                            key={h.id}
-                            onClick={() => toggleHead(h.id)}
-                            className={`p-2.5 rounded-lg border text-xs cursor-pointer flex items-center justify-between transition ${
-                              checked
-                                ? 'bg-blue-50/80 border-blue-300 text-blue-900 font-semibold'
-                                : 'bg-white border-slate-200 text-slate-600'
-                            }`}
-                          >
-                            <span>{h.name_en || h.name}</span>
-                            <span className="font-mono text-[10px]">
-                              {formatPaise(h.rate_paise)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => setShowCreateModal(false)}
-                      className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={previewLoading}
-                      className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      {previewLoading ? 'Generating Preview...' : 'Preview Calculation'}
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                /* Preview Display */
-                <div className="space-y-4">
-                  <div className="p-4 bg-blue-50/60 border border-blue-200 rounded-xl flex items-center justify-between">
-                    <div>
-                      <h4 className="font-bold text-blue-950 text-sm">Preview Calculation Ready</h4>
-                      <p className="text-xs text-blue-800">
-                        {previewResult.flatsCount} Flats will be billed across {previewResult.headsCount} heads.
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-xs text-slate-500 block">Total Projected Bill</span>
-                      <span className="text-xl font-bold text-slate-900">
-                        {formatPaise(previewResult.totalAmountPaise || 0)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="max-h-60 overflow-y-auto border border-slate-200 rounded-xl">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold sticky top-0">
-                        <tr>
-                          <th className="p-2.5">Flat</th>
-                          <th className="p-2.5">Subtotal</th>
-                          <th className="p-2.5">Tax</th>
-                          <th className="p-2.5 text-right">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {previewResult.sampleFlats?.map((sf: any, i: number) => (
-                          <tr key={i}>
-                            <td className="p-2.5 font-semibold text-slate-800">Flat {sf.flatNumber}</td>
-                            <td className="p-2.5">{formatPaise(sf.subtotalPaise)}</td>
-                            <td className="p-2.5">{formatPaise(sf.taxPaise)}</td>
-                            <td className="p-2.5 font-bold text-slate-900 text-right">
-                              {formatPaise(sf.totalPaise)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewResult(null)}
-                      className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl"
-                    >
-                      ← Back to Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleCommit(previewResult.cycleId)}
-                      disabled={isCommitting}
-                      className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      {isCommitting ? 'Committing...' : 'Commit & Issue Bills'}
-                    </button>
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Period Start *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={cycleForm.periodStart}
+                    onChange={(e) =>
+                      setCycleForm({ ...cycleForm, periodStart: e.target.value })
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl text-sm transition"
+                  />
                 </div>
-              )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Period End *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={cycleForm.periodEnd}
+                    onChange={(e) => setCycleForm({ ...cycleForm, periodEnd: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl text-sm transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Due Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={cycleForm.dueDate}
+                    onChange={(e) => setCycleForm({ ...cycleForm, dueDate: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl text-sm transition"
+                  />
+                </div>
+              </div>
+
+              {/* Select Bill Heads */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Included Bill Heads ({cycleForm.headIds.length} selected)
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+                  {heads.map((h) => {
+                    const checked = cycleForm.headIds.includes(h.id);
+                    return (
+                      <div
+                        key={h.id}
+                        onClick={() => toggleHead(h.id)}
+                        className={`p-2.5 rounded-lg border text-xs cursor-pointer flex items-center justify-between transition ${
+                          checked
+                            ? 'bg-blue-50/80 dark:bg-blue-950/60 border-blue-300 dark:border-blue-700 text-blue-900 dark:text-blue-300 font-semibold'
+                            : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <span>{h.name_en || h.name}</span>
+                        <span className="font-mono text-[10px]">
+                          {formatPaise(h.rate_paise)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={previewLoading}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  {previewLoading ? 'Generating Preview...' : 'Preview Calculation'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            /* Preview Display */
+            <div className="space-y-4">
+              <div className="p-4 bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl flex items-center justify-between">
+                <div>
+                  <h4 className="font-bold text-blue-950 dark:text-blue-200 text-sm">Preview Calculation Ready</h4>
+                  <p className="text-xs text-blue-800 dark:text-blue-300">
+                    {previewResult.flatsCount} Flats will be billed across {previewResult.headsCount} heads.
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 block">Total Projected Bill</span>
+                  <span className="text-xl font-bold text-slate-900 dark:text-white">
+                    {formatPaise(previewResult.totalAmountPaise || 0)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="max-h-60 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold sticky top-0">
+                    <tr>
+                      <th className="p-2.5">Flat</th>
+                      <th className="p-2.5">Subtotal</th>
+                      <th className="p-2.5">Tax</th>
+                      <th className="p-2.5 text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {previewResult.sampleFlats?.map((sf: any, i: number) => (
+                      <tr key={i}>
+                        <td className="p-2.5 font-semibold text-slate-800 dark:text-slate-200">Flat {sf.flatNumber}</td>
+                        <td className="p-2.5">{formatPaise(sf.subtotalPaise)}</td>
+                        <td className="p-2.5">{formatPaise(sf.taxPaise)}</td>
+                        <td className="p-2.5 font-bold text-slate-900 dark:text-white text-right">
+                          {formatPaise(sf.totalPaise)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setPreviewResult(null)}
+                  className="px-4 py-2 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  ← Back to Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCommit(previewResult.cycleId)}
+                  disabled={isCommitting}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {isCommitting ? 'Committing...' : 'Commit & Issue Bills'}
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </ModalShell>
       </div>
     </ShellLayout>
   );

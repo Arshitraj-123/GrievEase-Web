@@ -6,12 +6,18 @@ import {
   ForbiddenException,
   OnModuleInit,
   OnModuleDestroy,
+  Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import crypto from 'crypto';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { BillingEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildBillingEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import {
   formatPaise,
   amountInWords,
@@ -33,6 +39,9 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     private auditService: AuditService,
     private notificationsService: NotificationsService,
     private gateway: NotificationsGateway,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService,
   ) {}
 
   async onModuleInit() {
@@ -183,6 +192,9 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         after: dto,
       });
       return { success: true };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
     } finally {
       client.release();
     }
@@ -772,10 +784,10 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
 
       // Fetch prefix setting
       const prefixRes = await client.query(
-        `SELECT setting_value FROM society_setting WHERE society_id = $1 AND setting_key = 'receipt_prefix'`,
+        `SELECT value FROM society_setting WHERE society_id = $1 AND key = 'receipt_prefix'`,
         [societyId],
       );
-      const prefix = prefixRes.rows[0]?.setting_value || 'RC';
+      const prefix = prefixRes.rows[0]?.value || 'RC';
 
       await client.query(
         `INSERT INTO receipt_counter (society_id, fy_label, last_seq)
@@ -949,6 +961,28 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         receiptNo,
         amountPaise: dto.amountPaise,
       });
+
+      if (this.outboxService && dto.mode === 'CASH') {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: BillingEventTypes.CASH_RECORDED,
+          module: 'BILLING',
+          severity: 'ALERT' as any,
+          actor_user_id: collectorId,
+          actor_role: collectorRole as any,
+          entity_type: 'payment',
+          entity_id: paymentId,
+          anonymous: false,
+          payload: buildBillingEventPayload({
+            id: paymentId,
+            receiptNo,
+            flatId: dto.flatId,
+            amountPaise: dto.amountPaise,
+            method: 'CASH',
+            status: 'RECORDED',
+          }),
+        }).catch(() => {});
+      }
 
       await client.query('COMMIT');
       return { paymentId, receiptNo, status: 'RECORDED' };
@@ -1158,10 +1192,10 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
 
       // Check setting: require_prior_close
       const settingRes = await client.query(
-        `SELECT setting_value FROM society_setting WHERE society_id = $1 AND setting_key = 'require_prior_close'`,
+        `SELECT value FROM society_setting WHERE society_id = $1 AND key = 'require_prior_close'`,
         [societyId],
       );
-      if (settingRes.rows[0]?.setting_value === 'true') {
+      if (settingRes.rows[0]?.value === 'true') {
         const priorUnclosed = await client.query(
           `SELECT id, date FROM cash_session
            WHERE society_id = $1 AND collector_id = $2 AND status = 'OPEN'`,
@@ -1271,6 +1305,26 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         },
       });
 
+      if (this.outboxService && variancePaise !== 0) {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: BillingEventTypes.DAY_CLOSE_VARIANCE,
+          module: 'BILLING',
+          severity: 'ALERT' as any,
+          actor_user_id: collectorId,
+          actor_role: 'SECRETARY',
+          entity_type: 'cash_session',
+          entity_id: sessionId,
+          anonymous: false,
+          payload: buildBillingEventPayload({
+            id: sessionId,
+            variancePaise,
+            status: 'CLOSED_WITH_VARIANCE',
+            reason: dto.varianceNote || 'Cash session variance detected',
+          }),
+        }).catch(() => {});
+      }
+
       await client.query('COMMIT');
       return { success: true, expectedPaise, countedPaise, variancePaise };
     } catch (err) {
@@ -1364,6 +1418,27 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         entityId: reqId,
         after: dto,
       });
+
+      if (this.outboxService) {
+        await this.outboxService.publish({
+          society_id: societyId,
+          type: BillingEventTypes.ADJUSTMENT_REQUESTED,
+          module: 'BILLING',
+          severity: 'ACTION' as any,
+          actor_user_id: actorId,
+          actor_role: 'SECRETARY',
+          entity_type: 'adjustment_request',
+          entity_id: reqId,
+          anonymous: false,
+          payload: buildBillingEventPayload({
+            id: reqId,
+            flatId: dto.flatId,
+            amountPaise: dto.amountPaise || 0,
+            reason: dto.reason,
+            status: 'PENDING',
+          }),
+        }).catch(() => {});
+      }
 
       // Notify approvers
       await this.notificationsService.send({
@@ -1478,6 +1553,28 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
             type: 'WARNING',
             link: '/app/statement',
           });
+        }
+
+        if (this.outboxService) {
+          await this.outboxService.publishTransactional(client, {
+            society_id: societyId,
+            type: BillingEventTypes.VOID_TRANSACTION,
+            module: 'BILLING',
+            severity: 'ALERT' as any,
+            actor_user_id: actorId,
+            actor_role: 'CHAIRMAN',
+            entity_type: 'payment',
+            entity_id: req.payment_id,
+            anonymous: false,
+            payload: buildBillingEventPayload({
+              id: req.payment_id,
+              receiptNo: p.receipt_no,
+              flatId: req.flat_id,
+              amountPaise: Number(p.amount_paise),
+              reason: req.reason,
+              status: 'VOIDED',
+            }),
+          }).catch(() => {});
         }
       } else if (req.type === 'WAIVER' || req.type === 'CREDIT_NOTE') {
         // Post CREDIT entry to ledger
@@ -1644,6 +1741,28 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         after: dto,
       });
 
+      if (this.outboxService) {
+        await this.outboxService.publish({
+          society_id: societyId,
+          type: BillingEventTypes.DISPUTE_RAISED,
+          module: 'BILLING',
+          severity: 'ACTION' as any,
+          actor_user_id: userId,
+          actor_role: 'RESIDENT',
+          entity_type: 'payment_dispute',
+          entity_id: disputeId,
+          anonymous: false,
+          payload: buildBillingEventPayload({
+            id: disputeId,
+            flatId,
+            targetUserId: userId,
+            amountPaise: dto.claimAmountPaise || 0,
+            reason: dto.note,
+            status: 'OPEN',
+          }),
+        }).catch(() => {});
+      }
+
       return { id: disputeId, status: 'OPEN' };
     } finally {
       client.release();
@@ -1719,6 +1838,9 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       });
 
       return { success: true };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
     } finally {
       client.release();
     }
@@ -2019,12 +2141,14 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   async getSettings(societyId: string) {
     const client = await pool.connect();
     try {
+      await client.query('BEGIN');
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
       const res = await client.query(
-        `SELECT setting_key, setting_value FROM society_setting
-         WHERE society_id = $1 AND setting_key LIKE 'billing_%' OR setting_key = 'receipt_prefix'`,
+        `SELECT key, value FROM society_setting
+         WHERE society_id = $1 AND (key LIKE 'billing_%' OR key = 'receipt_prefix')`,
         [societyId],
       );
+      await client.query('COMMIT');
       const settings: Record<string, string> = {
         receipt_prefix: 'RC',
         billing_fy_start_month: '4',
@@ -2032,9 +2156,12 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         billing_cash_instructions: 'Please pay cash at the society office during office hours.',
       };
       for (const row of res.rows) {
-        settings[row.setting_key] = row.setting_value;
+        settings[row.key] = row.value;
       }
       return settings;
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
     } finally {
       client.release();
     }
@@ -2043,16 +2170,18 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   async updateSettings(societyId: string, actorId: string, settings: Record<string, string>) {
     const client = await pool.connect();
     try {
+      await client.query('BEGIN');
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
       for (const [k, v] of Object.entries(settings)) {
         await client.query(
-          `INSERT INTO society_setting (society_id, setting_key, setting_value)
+          `INSERT INTO society_setting (society_id, key, value)
            VALUES ($1, $2, $3)
-           ON CONFLICT (society_id, setting_key) DO UPDATE
-           SET setting_value = EXCLUDED.setting_value, updated_at = NOW()`,
+           ON CONFLICT (society_id, key) DO UPDATE
+           SET value = EXCLUDED.value, updated_at = NOW()`,
           [societyId, k, v],
         );
       }
+      await client.query('COMMIT');
       await this.auditService.append({
         societyId,
         actorId,
@@ -2062,6 +2191,9 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         after: settings,
       });
       return { success: true };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
     } finally {
       client.release();
     }

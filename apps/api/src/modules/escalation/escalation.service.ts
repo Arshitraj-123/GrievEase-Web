@@ -1,10 +1,13 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, OnModuleDestroy, Inject, forwardRef } from '@nestjs/common';
 import { Queue, Worker, Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { GrievanceEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildGrievanceEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import { computeSlaDueAt, WorkingHoursDay } from '../grievances/sla-calculator';
 
 export interface EscalationJobData {
@@ -27,7 +30,9 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private auditService: AuditService,
     private notificationsService: NotificationsService,
-    private gateway: NotificationsGateway
+    private gateway: NotificationsGateway,
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService: ActivityOutboxService
   ) {}
 
   async onModuleInit() {
@@ -54,7 +59,7 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
         enableReadyCheck: false,
         retryStrategy: (times) => Math.min(times * 500, 5000),
       });
-      client.on('error', (err) => {
+      client.on('error', (_err) => {
         // Suppress unhandled error crash when local Redis is offline
       });
       return client;
@@ -112,29 +117,40 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
     const dueTime = dueAt.getTime();
     const warnTime = dueTime - warnBeforeHours * 60 * 60 * 1000;
 
-    // 1. Warning Job
-    const warnDelay = Math.max(0, warnTime - now);
-    await this.queue.add(
-      'escalation-warning',
-      { grievanceId, societyId, level, type: 'WARNING' },
-      {
-        jobId: `grievance:${grievanceId}:level:${level}:warning`,
-        delay: warnDelay,
-        removeOnComplete: true,
-      }
-    );
+    try {
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Redis timeout')), 1000)
+      );
 
-    // 2. Breach Job
-    const breachDelay = Math.max(0, dueTime - now);
-    await this.queue.add(
-      'escalation-breach',
-      { grievanceId, societyId, level, type: 'BREACH' },
-      {
-        jobId: `grievance:${grievanceId}:level:${level}:breach`,
-        delay: breachDelay,
-        removeOnComplete: true,
-      }
-    );
+      // 1. Warning Job
+      const warnDelay = Math.max(0, warnTime - now);
+      const addWarning = this.queue.add(
+        'escalation-warning',
+        { grievanceId, societyId, level, type: 'WARNING' },
+        {
+          jobId: `grievance_${grievanceId}_level_${level}_warning`,
+          delay: warnDelay,
+          removeOnComplete: true,
+        }
+      );
+
+      // 2. Breach Job
+      const breachDelay = Math.max(0, dueTime - now);
+      const addBreach = this.queue.add(
+        'escalation-breach',
+        { grievanceId, societyId, level, type: 'BREACH' },
+        {
+          jobId: `grievance_${grievanceId}_level_${level}_breach`,
+          delay: breachDelay,
+          removeOnComplete: true,
+        }
+      );
+
+      await Promise.race([Promise.all([addWarning, addBreach]), timeoutPromise]);
+    } catch (err: any) {
+      // In standalone, offline Redis, or test mode, the hourly sweep handles breaches
+      this.logger.debug(`Direct escalation job enqueue skipped: ${err.message}`);
+    }
   }
 
   private async processJob(data: EscalationJobData) {
@@ -339,6 +355,62 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
         entityId: grievanceId,
         before: { level: currentLevel, status: g.status, assignedTo: g.assigned_to },
         after: { level: targetLevel, status: 'ESCALATED', assignedTo: assignedUser?.user_id, reason: effectiveReason },
+      });
+
+      // 8b. Publish to Transactional Outbox
+      const isAnon = g.is_anonymous === true;
+      if (reason === 'AUTO_SLA') {
+        const overduePayload = buildGrievanceEventPayload(
+          {
+            id: grievanceId,
+            public_id: g.public_id,
+            title: g.title,
+            priority: g.priority,
+            status: 'OVERDUE',
+            current_level: currentLevel,
+            submitter_user_id: g.submitter_user_id,
+          },
+          isAnon
+        );
+        await this.outboxService.publishTransactional(client, {
+          society_id: g.society_id,
+          type: GrievanceEventTypes.OVERDUE,
+          module: 'GRIEVANCE',
+          severity: 'CRITICAL',
+          actor_user_id: null,
+          actor_role: 'SYSTEM',
+          entity_type: 'grievance',
+          entity_id: grievanceId,
+          anonymous: isAnon,
+          payload: overduePayload,
+        });
+      }
+
+      const escPayload = buildGrievanceEventPayload(
+        {
+          id: grievanceId,
+          public_id: g.public_id,
+          title: g.title,
+          priority: g.priority,
+          status: 'ESCALATED',
+          current_level: targetLevel,
+          from_level: currentLevel,
+          to_level: targetLevel,
+          submitter_user_id: g.submitter_user_id,
+        },
+        isAnon
+      );
+      await this.outboxService.publishTransactional(client, {
+        society_id: g.society_id,
+        type: GrievanceEventTypes.ESCALATED,
+        module: 'GRIEVANCE',
+        severity: 'ATTENTION',
+        actor_user_id: actorId || null,
+        actor_role: 'SYSTEM',
+        entity_type: 'grievance',
+        entity_id: grievanceId,
+        anonymous: isAnon,
+        payload: escPayload,
       });
 
       await client.query('COMMIT');

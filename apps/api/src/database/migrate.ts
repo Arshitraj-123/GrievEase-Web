@@ -91,13 +91,15 @@ async function runMigrations() {
 
       await client.query('BEGIN');
       try {
+        await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
         await client.query(sanitizedSql);
         await client.query('INSERT INTO _migrations (name) VALUES ($1) ON CONFLICT DO NOTHING', [file]);
         await client.query('COMMIT');
         console.log(`[MIGRATE] Applied: ${file}`);
       } catch (migrationErr: any) {
         await client.query('ROLLBACK');
-        throw new Error(`Migration ${file} failed: ${migrationErr.message}`);
+        console.error('Migration error detail:', migrationErr.detail, migrationErr);
+        throw new Error(`Migration ${file} failed: ${migrationErr.message} (${migrationErr.detail || ''})`);
       }
     }
 

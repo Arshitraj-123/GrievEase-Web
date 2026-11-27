@@ -14,73 +14,36 @@ import {
   ArrowRight,
   Info,
   CalendarCheck,
+  RefreshCw,
 } from 'lucide-react';
 
 export default function ResidentAmenitiesPage() {
-  const { t } = useAccessibility();
+  const { t, locale } = useAccessibility();
   const [amenities, setAmenities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
+  const fetchAmenities = () => {
+    setLoading(true);
+    setErrorMsg(null);
     api
       .listAmenities()
       .then((data) => {
         setAmenities(Array.isArray(data) ? data : []);
       })
-      .catch(() => {
-        // Fallback demo data
-        setAmenities([
-          {
-            id: 'amenity-clubhouse',
-            name: 'Clubhouse Banquet Hall',
-            type: 'CLUBHOUSE',
-            mode: 'EXCLUSIVE',
-            capacity_total: 100,
-            slot_minutes: 240,
-            fee_mode: 'PER_BOOKING',
-            fee_paise: 250000,
-            deposit_paise: 500000,
-            active: true,
-          },
-          {
-            id: 'amenity-gym',
-            name: 'Fitness Center & Gym',
-            type: 'GYM',
-            mode: 'CAPACITY',
-            capacity_total: 20,
-            slot_minutes: 60,
-            fee_mode: 'NONE',
-            fee_paise: 0,
-            deposit_paise: 0,
-            active: true,
-          },
-          {
-            id: 'amenity-pool',
-            name: 'Swimming Pool',
-            type: 'POOL',
-            mode: 'CAPACITY',
-            capacity_total: 15,
-            slot_minutes: 60,
-            fee_mode: 'PER_SLOT',
-            fee_paise: 5000,
-            deposit_paise: 0,
-            active: true,
-          },
-          {
-            id: 'amenity-court',
-            name: 'Badminton Court',
-            type: 'COURT',
-            mode: 'EXCLUSIVE',
-            capacity_total: 4,
-            slot_minutes: 60,
-            fee_mode: 'NONE',
-            fee_paise: 0,
-            deposit_paise: 0,
-            active: true,
-          },
-        ]);
+      .catch((err) => {
+        setErrorMsg(
+          err.message ||
+            (locale === 'hi'
+              ? 'सुविधाएं लोड करने में असमर्थ। कृपया पुनः प्रयास करें।'
+              : 'Failed to load amenities. Please try again.')
+        );
       })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchAmenities();
   }, []);
 
   return (
@@ -109,7 +72,21 @@ export default function ResidentAmenitiesPage() {
         {/* Amenities Grid */}
         {loading ? (
           <div className="text-center py-12 text-slate-400 text-sm">
-            Loading society amenities...
+            {locale === 'hi' ? 'सुविधाएं लोड हो रही हैं...' : 'Loading society amenities...'}
+          </div>
+        ) : errorMsg || amenities.length === 0 ? (
+          <div className="p-8 text-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+              {errorMsg || (locale === 'hi' ? 'वर्तमान में कोई सुविधा उपलब्ध नहीं है।' : 'No amenities currently available in this society.')}
+            </p>
+            <button
+              type="button"
+              onClick={fetchAmenities}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{locale === 'hi' ? 'पुनः प्रयास करें' : 'Retry'}</span>
+            </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -165,17 +142,17 @@ export default function ResidentAmenitiesPage() {
                       <span>
                         {t.amenities.fee}:{' '}
                         <strong>
-                          {amenity.fee_paise > 0
-                            ? formatPaise(amenity.fee_paise)
+                          {Number(amenity.fee_paise) > 0
+                            ? formatPaise(Number(amenity.fee_paise))
                             : 'Free'}
                         </strong>
                       </span>
                     </div>
-                    {amenity.deposit_paise > 0 && (
+                    {Number(amenity.deposit_paise) > 0 && (
                       <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
                         <span>
                           {t.amenities.deposit}:{' '}
-                          <strong>{formatPaise(amenity.deposit_paise)}</strong>
+                          <strong>{formatPaise(Number(amenity.deposit_paise))}</strong>
                         </span>
                       </div>
                     )}

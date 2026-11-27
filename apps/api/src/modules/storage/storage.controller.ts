@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
   NotFoundException,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
@@ -19,9 +20,11 @@ import crypto from 'crypto';
 import { AppStorageService } from './storage.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
 
-@Controller('storage')
+@Controller(['storage', 'evidence', 'api/storage', 'api/evidence'])
 export class StorageController {
-  constructor(private storageService: AppStorageService) {}
+  constructor(
+    @Inject(AppStorageService) private storageService: AppStorageService,
+  ) {}
 
   @Post('upload')
   @UseGuards(JwtGuard)

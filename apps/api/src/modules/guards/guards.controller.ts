@@ -8,6 +8,7 @@ import {
   Query,
   UseGuards,
   UnauthorizedException,
+  Inject,
 } from '@nestjs/common';
 import { GuardsService } from './guards.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -23,10 +24,12 @@ import {
   RegisterGateDeviceSchema,
 } from '@grievease/contracts';
 
-@Controller('api/guards')
+@Controller(['guards', 'api/guards'])
 @UseGuards(JwtGuard, RolesGuard)
 export class GuardsController {
-  constructor(private readonly guardsService: GuardsService) {}
+  constructor(
+    @Inject(GuardsService) private readonly guardsService: GuardsService
+  ) {}
 
   // ============================================================================
   // GUARD CONSOLE ROUTE ENDPOINTS

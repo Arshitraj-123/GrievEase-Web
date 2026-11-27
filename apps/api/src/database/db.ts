@@ -1,5 +1,5 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import * as schema from './schema';
 import * as dotenv from 'dotenv';
 import path from 'path';
@@ -36,7 +36,7 @@ export async function withTenantContext<T>(
   societyId: string | null,
   userId: string | null,
   isSuperAdmin: boolean,
-  fn: (txDb: ReturnType<typeof drizzle>) => Promise<T>
+  fn: (txDb: ReturnType<typeof drizzle>, client: PoolClient) => Promise<T>
 ): Promise<T> {
   const client = await pool.connect();
   try {
@@ -59,7 +59,7 @@ export async function withTenantContext<T>(
     }
 
     const txDb = drizzle(client, { schema });
-    const result = await fn(txDb);
+    const result = await fn(txDb, client);
     await client.query('COMMIT');
     return result;
   } catch (error) {

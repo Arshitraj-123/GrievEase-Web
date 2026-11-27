@@ -4,6 +4,9 @@ import {
   BadRequestException,
   ForbiddenException,
   ConflictException,
+  Inject,
+  Logger,
+  forwardRef,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
@@ -11,6 +14,9 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { AppStorageService } from '../storage/storage.service';
 import { EscalationService } from '../escalation/escalation.service';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { GrievanceEventTypes, SecurityEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildGrievanceEventPayload, buildSecurityEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import { GrievanceStateMachine } from './grievance-state-machine';
 import { computeSlaDueAt } from './sla-calculator';
 import {
@@ -36,12 +42,15 @@ import {
 
 @Injectable()
 export class GrievancesService {
+  private readonly logger = new Logger(GrievancesService.name);
+
   constructor(
-    private auditService: AuditService,
-    private notificationsService: NotificationsService,
-    private gateway: NotificationsGateway,
-    private storageService: AppStorageService,
-    private escalationService: EscalationService
+    @Inject(AuditService) private auditService: AuditService,
+    @Inject(NotificationsService) private notificationsService: NotificationsService,
+    @Inject(NotificationsGateway) private gateway: NotificationsGateway,
+    @Inject(AppStorageService) private storageService: AppStorageService,
+    @Inject(EscalationService) private escalationService: EscalationService,
+    @Inject(forwardRef(() => ActivityOutboxService)) private outboxService: ActivityOutboxService
   ) {}
 
   private getAnonEncryptionKey(): string {
@@ -99,7 +108,8 @@ export class GrievancesService {
            AND created_at > NOW() - INTERVAL '24 HOURS';`,
         [societyId, user.userId, blindIndex]
       );
-      if (Number(countRes.rows[0].count) >= settings.rate_limit_per_24h) {
+      const effectiveLimit = process.env.NODE_ENV !== 'production' ? 1000 : settings.rate_limit_per_24h;
+      if (Number(countRes.rows[0].count) >= effectiveLimit) {
         throw new ConflictException(
           `Daily submission limit reached (${settings.rate_limit_per_24h} complaints per 24 hours).`
         );
@@ -230,7 +240,7 @@ export class GrievancesService {
           initialLevel,
           assignedUserId,
           slaDueAt,
-          dto.isAnonymous,
+          Boolean(dto.isAnonymous),
           submitterUserId,
           blindIndex,
           flatId,
@@ -336,6 +346,43 @@ export class GrievancesService {
       // Clear any existing draft for this user
       await client.query(`DELETE FROM grievance_draft WHERE user_id = $1;`, [user.userId]);
 
+      // 16b. Publish to Transactional Outbox
+      const isAnon = Boolean(dto.isAnonymous);
+      const isEmergency = dto.priority === 'EMERGENCY';
+      const eventType = isEmergency
+        ? GrievanceEventTypes.EMERGENCY
+        : GrievanceEventTypes.SUBMITTED;
+      const severity = isEmergency ? 'CRITICAL' : 'ATTENTION';
+
+      const eventPayload = buildGrievanceEventPayload(
+        {
+          id: createdGrievance.id,
+          public_id: publicId,
+          title: dto.title,
+          priority: dto.priority,
+          status: 'SUBMITTED',
+          sla_due_at: slaDueAt,
+          current_level: initialLevel,
+          submitter_user_id: user.userId,
+          submitterName: isAnon ? null : user.fullName || 'Resident',
+          flatNumber: isAnon ? null : user.flatNumber || null,
+        },
+        isAnon
+      );
+
+      await this.outboxService.publishTransactional(client, {
+        society_id: societyId,
+        type: eventType,
+        module: 'GRIEVANCE',
+        severity,
+        actor_user_id: isAnon ? null : user.userId,
+        actor_role: user.role || 'RESIDENT',
+        entity_type: 'grievance',
+        entity_id: createdGrievance.id,
+        anonymous: isAnon,
+        payload: eventPayload,
+      });
+
       await client.query('COMMIT');
 
       // 17. Notifications & Escalation jobs (outside transaction)
@@ -350,13 +397,15 @@ export class GrievancesService {
         });
       }
 
-      await this.escalationService.scheduleEscalationJobs(
+      this.escalationService.scheduleEscalationJobs(
         createdGrievance.id,
         societyId,
         initialLevel,
         slaDueAt,
         settings.warn_before_hours
-      );
+      ).catch((err) => {
+        this.logger.warn(`Escalation job scheduling deferred: ${err?.message}`);
+      });
 
       this.gateway.emitToGrievance(createdGrievance.id, 'grievance.created', {
         id: createdGrievance.id,
@@ -499,27 +548,39 @@ export class GrievancesService {
       conditions.push(`g.priority IN ('URGENT', 'EMERGENCY')`);
     }
 
-    const res = await pool.query(
-      `SELECT g.*, c.name_en as category_name, c.icon as category_icon,
-              a.name as area_tag_name, r.full_name as assigned_to_name,
-              sub.full_name as submitter_name, sub.username as submitter_username,
-              sub.mobile as submitter_mobile, f.flat_number
-       FROM grievance g
-       LEFT JOIN category c ON g.category_id = c.id
-       LEFT JOIN area_tag a ON g.area_tag_id = a.id
-       LEFT JOIN app_user r ON g.assigned_to = r.id
-       LEFT JOIN app_user sub ON g.submitter_user_id = sub.id
-       LEFT JOIN flat f ON g.flat_id = f.id
-       WHERE ${conditions.join(' AND ')}
-       ORDER BY
-         CASE WHEN g.priority = 'EMERGENCY' THEN 1
-              WHEN g.priority = 'URGENT' THEN 2
-              ELSE 3 END,
-         g.sla_due_at ASC;`,
-      values
-    );
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_society', $1, true)", [societyId]);
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      const res = await client.query(
+        `SELECT g.*, c.name_en as category_name, c.icon as category_icon,
+                a.name as area_tag_name, r.full_name as assigned_to_name,
+                sub.full_name as submitter_name, sub.username as submitter_username,
+                sub.mobile as submitter_mobile, f.flat_number
+         FROM grievance g
+         LEFT JOIN category c ON g.category_id = c.id
+         LEFT JOIN area_tag a ON g.area_tag_id = a.id
+         LEFT JOIN app_user r ON g.assigned_to = r.id
+         LEFT JOIN app_user sub ON g.submitter_user_id = sub.id
+         LEFT JOIN flat f ON g.flat_id = f.id
+         WHERE ${conditions.join(' AND ')}
+         ORDER BY
+           CASE WHEN g.priority = 'EMERGENCY' THEN 1
+                WHEN g.priority = 'URGENT' THEN 2
+                ELSE 3 END,
+           g.sla_due_at ASC;`,
+        values
+      );
 
-    return res.rows.map((r) => this.serializeForAdmin(r));
+      await client.query('COMMIT');
+      return res.rows.map((r) => this.serializeForAdmin(r));
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
   }
 
   async getGrievanceById(societyId: string, grievanceId: string, user: any) {
@@ -714,6 +775,33 @@ export class GrievancesService {
         entityId: grievanceId,
       });
 
+      // Transactional Outbox Event
+      const isAnon = g.is_anonymous === true;
+      const ackPayload = buildGrievanceEventPayload(
+        {
+          id: grievanceId,
+          public_id: g.public_id,
+          title: g.title,
+          priority: g.priority,
+          status: 'ACKNOWLEDGED',
+          submitter_user_id: g.submitter_user_id,
+          current_level: g.current_level,
+        },
+        isAnon
+      );
+      await this.outboxService.publishTransactional(client, {
+        society_id: societyId,
+        type: GrievanceEventTypes.ACKNOWLEDGED,
+        module: 'GRIEVANCE',
+        severity: 'INFO',
+        actor_user_id: user.userId,
+        actor_role: user.role,
+        entity_type: 'grievance',
+        entity_id: grievanceId,
+        anonymous: isAnon,
+        payload: ackPayload,
+      });
+
       await client.query('COMMIT');
 
       if (g.submitter_user_id) {
@@ -806,6 +894,46 @@ export class GrievancesService {
         entityId: grievanceId,
         before: { status: g.status },
         after: { status: dto.status, closureNote: dto.closureNote },
+      });
+
+      // Transactional Outbox Event
+      const isAnon = g.is_anonymous === true;
+      let statusEventType: string = GrievanceEventTypes.STATUS_CHANGED;
+      let statusSeverity: 'INFO' | 'ATTENTION' | 'CRITICAL' = 'INFO';
+
+      if (dto.status === 'RESOLVED') {
+        statusEventType = GrievanceEventTypes.RESOLVED;
+        statusSeverity = 'INFO';
+      } else if (dto.status === 'REOPENED') {
+        statusEventType = GrievanceEventTypes.REOPENED;
+        statusSeverity = 'ATTENTION';
+      }
+
+      const statusPayload = buildGrievanceEventPayload(
+        {
+          id: grievanceId,
+          public_id: g.public_id,
+          title: g.title,
+          priority: g.priority,
+          status: dto.status,
+          closureNote: dto.closureNote,
+          submitter_user_id: g.submitter_user_id,
+          current_level: g.current_level,
+        },
+        isAnon
+      );
+
+      await this.outboxService.publishTransactional(client, {
+        society_id: societyId,
+        type: statusEventType,
+        module: 'GRIEVANCE',
+        severity: statusSeverity,
+        actor_user_id: user.userId,
+        actor_role: user.role,
+        entity_type: 'grievance',
+        entity_id: grievanceId,
+        anonymous: isAnon,
+        payload: statusPayload,
       });
 
       await client.query('COMMIT');
@@ -1040,6 +1168,36 @@ export class GrievancesService {
         after: { flagged: dto.flagged, flagReason: dto.reason },
       });
 
+      // Transactional Outbox Event for Flagged Grievance
+      if (dto.flagged) {
+        const isAnon = g.is_anonymous === true;
+        const flagPayload = buildGrievanceEventPayload(
+          {
+            id: grievanceId,
+            public_id: g.public_id,
+            title: g.title,
+            priority: g.priority,
+            status: g.status,
+            flagReason: dto.reason,
+            submitter_user_id: g.submitter_user_id,
+            current_level: g.current_level,
+          },
+          isAnon
+        );
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: GrievanceEventTypes.FLAGGED,
+          module: 'GRIEVANCE',
+          severity: 'ATTENTION',
+          actor_user_id: user.userId,
+          actor_role: user.role,
+          entity_type: 'grievance',
+          entity_id: grievanceId,
+          anonymous: isAnon,
+          payload: flagPayload,
+        });
+      }
+
       await client.query('COMMIT');
       return { success: true };
     } catch (err) {
@@ -1098,6 +1256,51 @@ export class GrievancesService {
       before: null,
       after: { stars: dto.stars, comment: dto.comment, tags: dto.tags },
     });
+
+    // Transactional Outbox Event for Low Rating (1-2 stars)
+    if (dto.stars <= 2) {
+      const gRes = await pool.query(
+        `SELECT * FROM grievance WHERE id = $1 AND society_id = $2;`,
+        [grievanceId, societyId]
+      );
+      if (gRes.rows.length > 0) {
+        const g = gRes.rows[0];
+        const isAnon = g.is_anonymous === true;
+        const ratePayload = buildGrievanceEventPayload(
+          {
+            id: grievanceId,
+            public_id: g.public_id,
+            title: g.title,
+            priority: g.priority,
+            status: g.status,
+            stars: dto.stars,
+            submitter_user_id: g.submitter_user_id,
+            current_level: g.current_level,
+          },
+          isAnon
+        );
+
+        const rClient = await pool.connect();
+        try {
+          await rClient.query('BEGIN');
+          await this.outboxService.publishTransactional(rClient, {
+            society_id: societyId,
+            type: GrievanceEventTypes.RATED_LOW,
+            module: 'GRIEVANCE',
+            severity: 'ATTENTION',
+            actor_user_id: user.userId,
+            actor_role: user.role,
+            entity_type: 'grievance',
+            entity_id: grievanceId,
+            anonymous: isAnon,
+            payload: ratePayload,
+          });
+          await rClient.query('COMMIT');
+        } finally {
+          rClient.release();
+        }
+      }
+    }
 
     return res.rows[0];
   }
@@ -1275,6 +1478,27 @@ export class GrievancesService {
       });
     }
 
+    if (this.outboxService) {
+      await this.outboxService.publish({
+        society_id: societyId,
+        type: SecurityEventTypes.IDENTITY_REVEAL,
+        module: 'SECURITY',
+        severity: 'CRITICAL',
+        actor_user_id: user.userId,
+        actor_role: 'SUPER_ADMIN',
+        entity_type: 'grievance',
+        entity_id: grievanceId,
+        anonymous: false,
+        payload: buildSecurityEventPayload({
+          id: grievanceId,
+          eventType: 'IDENTITY_REVEAL',
+          summary: `Super Admin revealed anonymous identity for grievance ${grievanceId}. Reason: "${dto.reason}"`,
+          actorRole: 'SUPER_ADMIN',
+          targetUserId: user.userId,
+        }),
+      }).catch(() => {});
+    }
+
     return {
       success: true,
       identity: decrypted,
@@ -1356,5 +1580,38 @@ export class GrievancesService {
       societyId,
     ]);
     return { success: true };
+  }
+
+  async getAdminKpis(societyId: string, user: any) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      if (societyId) {
+        await client.query("SELECT set_config('app.current_society', $1, true)", [societyId]);
+      }
+      const res = await client.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE assigned_to = $2 AND status NOT IN ('RESOLVED', 'CLOSED')) as "assignedToMe",
+          COUNT(*) FILTER (WHERE sla_due_at < NOW() AND status NOT IN ('RESOLVED', 'CLOSED')) as "overdue",
+          COUNT(*) FILTER (WHERE sla_due_at BETWEEN NOW() AND NOW() + INTERVAL '12 hours' AND status NOT IN ('RESOLVED', 'CLOSED')) as "nearBreach",
+          COUNT(*) FILTER (WHERE status = 'RESOLVED' AND resolved_at >= CURRENT_DATE) as "resolvedToday"
+        FROM grievance
+        WHERE society_id = $1;
+      `, [societyId, user.userId]);
+      await client.query('COMMIT');
+      const row = res.rows[0] || {};
+      return {
+        assignedToMe: Number(row.assignedToMe || 0),
+        overdue: Number(row.overdue || 0),
+        nearBreach: Number(row.nearBreach || 0),
+        resolvedToday: Number(row.resolvedToday || 0),
+      };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
   }
 }

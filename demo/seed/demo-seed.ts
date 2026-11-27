@@ -42,11 +42,11 @@ export async function runDemoSeed() {
   const dbName = (parsedPath || process.env.DB_NAME || '').toLowerCase();
   const isLocalHost = dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1');
 
-  const isAllowedDb = dbName.endsWith('_demo') || (dbName.endsWith('_dev') && isLocalHost);
+  const isAllowedDb = dbName === 'grievease_web_demo' || dbName.endsWith('_demo');
 
   if (!isAllowedDb) {
     throw new Error(
-      `FATAL: Demo seed refused. Database name must end with '_demo' or '_dev' (on localhost). Current DB: '${dbName}'`
+      `FATAL: Demo seed refused. Database name must end with '_demo' (strictly grievease_web_demo). Current DB: '${dbName}'`
     );
   }
 

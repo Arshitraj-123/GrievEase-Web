@@ -6,8 +6,8 @@ describe('Phase 4: RBAC & IDOR Authorization Tests for Analytics', () => {
 
   describe('1. Resolver Performance Isolation', () => {
     it('resolvers must only see their own performance metrics and be denied access to others (IDOR prevention)', () => {
-      const currentUserId = 'user-resolver-1';
-      const targetUserId = 'user-resolver-2';
+      const currentUserId: string = 'user-resolver-1';
+      const targetUserId: string = 'user-resolver-2';
       const role = 'SECRETARY'; // Level 1 Resolver without committee leadership
 
       const isLeadership = ['COMMITTEE', 'CHAIRMAN', 'GOVERNING_BODY', 'SUPER_ADMIN'].includes(role);
@@ -17,8 +17,8 @@ describe('Phase 4: RBAC & IDOR Authorization Tests for Analytics', () => {
     });
 
     it('leadership roles (Committee, Chairman, Governing Body, Super Admin) can access resolver drill-downs', () => {
-      const currentUserId = 'user-chairman-1';
-      const targetUserId = 'user-resolver-2';
+      const currentUserId: string = 'user-chairman-1';
+      const targetUserId: string = 'user-resolver-2';
       const role = 'CHAIRMAN';
 
       const isLeadership = ['COMMITTEE', 'CHAIRMAN', 'GOVERNING_BODY', 'SUPER_ADMIN'].includes(role);
@@ -28,8 +28,8 @@ describe('Phase 4: RBAC & IDOR Authorization Tests for Analytics', () => {
     });
 
     it('resolvers can always access their own performance', () => {
-      const currentUserId = 'user-resolver-1';
-      const targetUserId = 'user-resolver-1';
+      const currentUserId: string = 'user-resolver-1';
+      const targetUserId: string = 'user-resolver-1';
       const role = 'SECRETARY';
 
       const isLeadership = ['COMMITTEE', 'CHAIRMAN', 'GOVERNING_BODY', 'SUPER_ADMIN'].includes(role);
@@ -41,7 +41,7 @@ describe('Phase 4: RBAC & IDOR Authorization Tests for Analytics', () => {
 
   describe('2. Public Dashboard Visibility Enforcement', () => {
     it('RESIDENTS_ONLY visibility blocks unauthenticated visitors but allows authenticated residents', () => {
-      const visibility = 'RESIDENTS_ONLY';
+      const visibility: string = 'RESIDENTS_ONLY';
       const isVisitorAuthenticated = false;
       const isResidentAuthenticated = true;
 

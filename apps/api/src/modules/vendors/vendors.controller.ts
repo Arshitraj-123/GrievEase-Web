@@ -6,7 +6,9 @@ import {
   Body,
   Param,
   Query,
+  Req,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { VendorsService } from './vendors.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -22,14 +24,16 @@ import {
   ResidentConfirmTaskSchema,
 } from '@grievease/contracts';
 
-@Controller(['vendors', 'api/vendors'])
+@Controller(['vendors', 'vendor', 'api/vendors', 'api/vendor'])
 @UseGuards(JwtGuard, RolesGuard)
 export class VendorsController {
-  constructor(private vendorsService: VendorsService) {}
+  constructor(
+    @Inject(VendorsService) private vendorsService: VendorsService
+  ) {}
 
   // ─── Vendor View (Role: VENDOR) ───────────────────────────────────────────
 
-  @Get('my-tasks')
+  @Get(['my-tasks', 'tasks'])
   @Roles('VENDOR')
   async getMyTasks(@CurrentUser() user: any, @Query('status') status?: string) {
     return this.vendorsService.listVendorTasks(user.societyId, {
@@ -44,18 +48,24 @@ export class VendorsController {
     return this.vendorsService.getTaskForVendor(user.societyId, id, user.userId);
   }
 
-  @Post('tasks/:id/respond')
+  @Post(['tasks/:id/respond', 'tasks/:id/accept', 'tasks/:id/decline'])
   @Roles('VENDOR')
   async respondTask(
     @CurrentUser() user: any,
     @Param('id') id: string,
     @Body() body: any,
+    @Req() req: any,
   ) {
-    const validated = AcceptDeclineTaskSchema.parse(body);
+    let action = body.action;
+    if (!action) {
+      if (req.url && req.url.includes('/accept')) action = 'ACCEPT';
+      else if (req.url && req.url.includes('/decline')) action = 'DECLINE';
+    }
+    const validated = AcceptDeclineTaskSchema.parse({ ...body, action });
     return this.vendorsService.respondTask(user.societyId, id, user.userId, validated);
   }
 
-  @Post('tasks/:id/schedule')
+  @Post(['tasks/:id/schedule', 'tasks/:id/schedule-visit'])
   @Roles('VENDOR')
   async scheduleVisit(
     @CurrentUser() user: any,
@@ -64,6 +74,12 @@ export class VendorsController {
   ) {
     const validated = ScheduleVisitSchema.parse(body);
     return this.vendorsService.scheduleVisit(user.societyId, id, user.userId, validated);
+  }
+
+  @Post('tasks/:id/start')
+  @Roles('VENDOR')
+  async startTask(@CurrentUser() user: any, @Param('id') id: string) {
+    return this.vendorsService.startTask(user.societyId, id, user.userId);
   }
 
   @Post('tasks/:id/complete')
@@ -75,6 +91,32 @@ export class VendorsController {
   ) {
     const validated = CompleteVendorTaskSchema.parse(body);
     return this.vendorsService.completeTask(user.societyId, id, user.userId, validated);
+  }
+
+  @Post('tasks/:id/photos')
+  @Roles('VENDOR')
+  async uploadTaskPhoto(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: any
+  ) {
+    return this.vendorsService.uploadTaskPhoto(user.societyId, id, user.userId, body);
+  }
+
+  @Get('profile')
+  @Roles('VENDOR')
+  async getVendorProfile(@CurrentUser() user: any) {
+    return this.vendorsService.getVendor(user.societyId, user.vendorId);
+  }
+
+  @Get('grievance-task/:id')
+  async getGrievanceTask(@CurrentUser() user: any, @Param('id') id: string) {
+    return this.vendorsService.getTaskByGrievanceId(user.societyId, id);
+  }
+
+  @Post('tasks/:id/share-contact')
+  async toggleContactShare(@CurrentUser() user: any, @Param('id') id: string, @Body() body: any) {
+    return this.vendorsService.toggleContactShare(user.societyId, id, body.share);
   }
 
   // ─── Resident View ────────────────────────────────────────────────────────
@@ -94,7 +136,9 @@ export class VendorsController {
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
 export class AdminVendorsController {
-  constructor(private vendorsService: VendorsService) {}
+  constructor(
+    @Inject(VendorsService) private vendorsService: VendorsService
+  ) {}
 
   @Get()
   async listVendors(@CurrentUser() user: any, @Query('status') status?: string) {
@@ -133,7 +177,9 @@ export class AdminVendorsController {
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY', 'COMMITTEE')
 export class AdminVendorTasksController {
-  constructor(private vendorsService: VendorsService) {}
+  constructor(
+    @Inject(VendorsService) private vendorsService: VendorsService
+  ) {}
 
   @Get()
   async listVendorTasks(
@@ -154,5 +200,15 @@ export class AdminVendorTasksController {
   async createVendorTask(@CurrentUser() user: any, @Body() body: any) {
     const validated = CreateVendorTaskSchema.parse(body);
     return this.vendorsService.createTask(user.societyId, user.userId, validated);
+  }
+
+  @Post(':id/reassign')
+  @Roles('SUPER_ADMIN', 'SECRETARY')
+  async reassignTask(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: any
+  ) {
+    return this.vendorsService.reassignTask(user.societyId, id, user.userId, body);
   }
 }

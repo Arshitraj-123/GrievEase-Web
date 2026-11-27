@@ -8,6 +8,7 @@ import {
   Body,
   Query,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { GrievancesService } from './grievances.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
@@ -35,7 +36,9 @@ import {
 // ==========================================
 @Controller('grievances')
 export class GrievancesController {
-  constructor(private grievancesService: GrievancesService) {}
+  constructor(
+    @Inject(GrievancesService) private grievancesService: GrievancesService,
+  ) {}
 
   // Public Tracking Endpoint (No auth needed)
   @Get('public/track')
@@ -185,7 +188,9 @@ export class GrievancesController {
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN', 'GOVERNING_BODY')
 export class AdminGrievancesController {
-  constructor(private grievancesService: GrievancesService) {}
+  constructor(
+    @Inject(GrievancesService) private grievancesService: GrievancesService,
+  ) {}
 
   @Get('inbox')
   async getInbox(
@@ -202,6 +207,14 @@ export class AdminGrievancesController {
       urgent: urgent === 'true',
       assignedToMe: assignedToMe === 'true',
     });
+  }
+
+  @Get('kpis')
+  async getKpis(
+    @CurrentUser('societyId') societyId: string,
+    @CurrentUser() user: any
+  ) {
+    return this.grievancesService.getAdminKpis(societyId, user);
   }
 
   @Get(':id')

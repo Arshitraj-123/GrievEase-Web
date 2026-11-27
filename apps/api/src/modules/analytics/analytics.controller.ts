@@ -10,6 +10,7 @@ import {
   Req,
   HttpStatus,
   Headers,
+  Inject,
 } from '@nestjs/common';
 import { Response, Request } from 'express';
 import { AnalyticsService } from './analytics.service';
@@ -27,7 +28,9 @@ import * as jwt from 'jsonwebtoken';
 
 @Controller()
 export class AnalyticsController {
-  constructor(private analyticsService: AnalyticsService) {}
+  constructor(
+    @Inject(AnalyticsService) private analyticsService: AnalyticsService
+  ) {}
 
   // ==========================================
   // 1. PUBLIC ENDPOINTS

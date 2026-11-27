@@ -266,3 +266,114 @@ export const inAppNotifications = pgTable('in_app_notification', {
   read: boolean('read').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+// ==========================================
+// 7. ACTIVITY ROUTING LAYER & OUTBOX
+// ==========================================
+export const domainEventOutbox = pgTable('domain_event_outbox', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  societyId: uuid('society_id')
+    .notNull()
+    .references(() => societies.id, { onDelete: 'cascade' }),
+  type: varchar('type', { length: 100 }).notNull(),
+  module: varchar('module', { length: 50 }).notNull().default('GRIEVANCE'),
+  severity: varchar('severity', { length: 20 }).notNull().default('INFO'),
+  actorUserId: uuid('actor_user_id').references(() => appUsers.id, { onDelete: 'set null' }),
+  actorRole: varchar('actor_role', { length: 50 }),
+  entityType: varchar('entity_type', { length: 50 }).notNull(),
+  entityId: varchar('entity_id', { length: 100 }).notNull(),
+  anonymous: boolean('anonymous').notNull().default(false),
+  payload: jsonb('payload').notNull().default({}),
+  occurredAt: timestamp('occurred_at').defaultNow().notNull(),
+  status: varchar('status', { length: 20 }).notNull().default('PENDING'),
+  retryCount: integer('retry_count').notNull().default(0),
+  lastError: text('last_error'),
+  processedAt: timestamp('processed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const notificationRoutingRules = pgTable(
+  'notification_routing_rule',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    societyId: uuid('society_id')
+      .notNull()
+      .references(() => societies.id, { onDelete: 'cascade' }),
+    eventType: varchar('event_type', { length: 100 }).notNull(),
+    recipientRole: varchar('recipient_role', { length: 50 }),
+    governanceLevel: integer('governance_level'),
+    mode: varchar('mode', { length: 20 }).notNull().default('FYI'),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_routing_rule').on(
+      table.societyId,
+      table.eventType,
+      table.recipientRole,
+      table.governanceLevel
+    ),
+  ]
+);
+
+export const activityFeedItems = pgTable('activity_feed_item', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  societyId: uuid('society_id')
+    .notNull()
+    .references(() => societies.id, { onDelete: 'cascade' }),
+  eventId: uuid('event_id').notNull(),
+  recipientUserId: uuid('recipient_user_id')
+    .notNull()
+    .references(() => appUsers.id, { onDelete: 'cascade' }),
+  level: varchar('level', { length: 20 }).notNull().default('INFO'),
+  mode: varchar('mode', { length: 20 }).notNull().default('FYI'),
+  title: varchar('title', { length: 255 }).notNull(),
+  message: text('message').notNull(),
+  payload: jsonb('payload').notNull().default({}),
+  readAt: timestamp('read_at'),
+  acknowledgedAt: timestamp('acknowledged_at'),
+  acknowledgedBy: uuid('acknowledged_by').references(() => appUsers.id, { onDelete: 'set null' }),
+  realertCount: integer('realert_count').notNull().default(0),
+  parentItemId: uuid('parent_item_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const userNotificationPrefs = pgTable(
+  'user_notification_pref',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    societyId: uuid('society_id')
+      .notNull()
+      .references(() => societies.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUsers.id, { onDelete: 'cascade' }),
+    eventType: varchar('event_type', { length: 100 }).notNull(),
+    mute: boolean('mute').notNull().default(false),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_user_notification_pref').on(table.societyId, table.userId, table.eventType),
+  ]
+);
+
+export const activityNotificationDeliveries = pgTable(
+  'activity_notification_delivery',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    societyId: uuid('society_id')
+      .notNull()
+      .references(() => societies.id, { onDelete: 'cascade' }),
+    eventId: uuid('event_id').notNull(),
+    recipientUserId: uuid('recipient_user_id')
+      .notNull()
+      .references(() => appUsers.id, { onDelete: 'cascade' }),
+    deliveredAt: timestamp('delivered_at').defaultNow().notNull(),
+    status: varchar('status', { length: 20 }).notNull().default('DELIVERED'),
+  },
+  (table) => [
+    uniqueIndex('uq_event_recipient_delivery').on(table.eventId, table.recipientUserId),
+  ]
+);

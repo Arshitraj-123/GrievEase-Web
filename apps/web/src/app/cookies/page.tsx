@@ -26,7 +26,7 @@ export default function CookiesPage() {
             <p>
               Cookies are small text files placed on your computer or mobile device when you browse websites.
               They are widely used to maintain security, keep you logged into your resident portal, and remember
-              preferences such as your selected language (English, Hindi, Marathi).
+              preferences such as your selected language (English, Hindi).
             </p>
           </section>
 

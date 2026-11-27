@@ -166,15 +166,16 @@ export class NoticesService implements OnModuleInit, OnModuleDestroy {
   ): Promise<{ id: string; status: string }> {
     const client = await pool.connect();
     try {
+      await client.query('BEGIN');
       await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
       // Check max pinned notices constraint if pinned is requested
       if (dto.pinned) {
         const settingRes = await client.query(`
-          SELECT setting_value FROM society_setting
-          WHERE society_id = $1 AND setting_key = 'max_pinned_notices';
+          SELECT value FROM society_setting
+          WHERE society_id = $1 AND key = 'max_pinned_notices';
         `, [societyId]);
-        const maxPinned = settingRes.rows.length > 0 ? Number(settingRes.rows[0].setting_value) : 3;
+        const maxPinned = settingRes.rows.length > 0 ? Number(settingRes.rows[0].value) : 3;
 
         const currentPinnedRes = await client.query(`
           SELECT COUNT(*)::int as count FROM notice
@@ -282,7 +283,11 @@ export class NoticesService implements OnModuleInit, OnModuleDestroy {
         );
       }
 
+      await client.query('COMMIT');
       return { id: noticeId, status: initialStatus };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
     } finally {
       client.release();
     }

@@ -28,13 +28,20 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    // 1. Initialise locale from URL / cookie / localStorage
+    // 1. Initialise locale from URL query / pathname / cookie / localStorage
     let savedLocale = getStoredLocale();
     if (typeof window !== 'undefined') {
-      const pathname = window.location.pathname;
-      if (pathname === '/hi' || pathname.startsWith('/hi/')) {
-        savedLocale = 'hi';
-        setStoredLocale('hi');
+      const searchParams = new URLSearchParams(window.location.search);
+      const queryLang = searchParams.get('lang') || searchParams.get('locale');
+      if (queryLang === 'hi' || queryLang === 'en') {
+        savedLocale = queryLang;
+        setStoredLocale(queryLang);
+      } else {
+        const pathname = window.location.pathname;
+        if (pathname === '/hi' || pathname.startsWith('/hi/')) {
+          savedLocale = 'hi';
+          setStoredLocale('hi');
+        }
       }
     }
     setLocaleState(savedLocale);
@@ -59,11 +66,12 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
       document.documentElement.style.fontSize = '16px';
     }
 
-    // 3. Try to fetch user preferences if authenticated
+    // 3. Try to fetch user preferences if authenticated (only if no explicit session locale cookie is active)
     api.getProfile()
       .then((profile) => {
         if (profile) {
-          if (profile.language && ['en', 'hi'].includes(profile.language)) {
+          const explicitCookie = document.cookie.match(/(?:^|;\s*)lang=([^;]*)/);
+          if (!explicitCookie && profile.language && ['en', 'hi'].includes(profile.language)) {
             setLocaleState(profile.language);
             setStoredLocale(profile.language);
             document.documentElement.lang = profile.language;

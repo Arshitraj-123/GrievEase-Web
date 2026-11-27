@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { useAccessibility } from '@/components/AccessibilityProvider';
 import { api } from '@/lib/api-client';
 import { fallbackStaffDetail, fallbackStaffAttendance } from '@/lib/fallback-community';
@@ -381,107 +382,104 @@ export default function StaffAttendancePage() {
         </div>
 
         {/* Quick Mark Modal */}
-        {showMarkModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-slideUp">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="text-lg font-bold text-slate-900">Mark Attendance</h3>
+        <ModalShell
+          isOpen={showMarkModal}
+          onClose={() => setShowMarkModal(false)}
+          title="Mark Attendance"
+          subtitle={staff ? `${staff.fullName} • ${staff.staffType}` : undefined}
+          maxWidth="max-w-md"
+          hasUnsavedChanges={Boolean(markNote.trim())}
+          footer={
+            markSuccess ? undefined : (
+              <div className="flex items-center justify-end gap-3 w-full">
                 <button
+                  type="button"
                   onClick={() => setShowMarkModal(false)}
-                  className="text-slate-400 hover:text-slate-600 p-1"
+                  className="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
                 >
-                  ✕
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  form="quick-mark-form"
+                  disabled={isSubmittingMark}
+                  className="px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors shadow-sm disabled:opacity-60"
+                >
+                  {isSubmittingMark ? 'Saving...' : 'Record Entry'}
                 </button>
               </div>
-
-              {markSuccess ? (
-                <div className="py-8 text-center">
-                  <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto mb-3" />
-                  <h4 className="text-base font-bold text-slate-900">Attendance Logged</h4>
-                  <p className="text-xs text-slate-500 mt-1">Entry securely saved to society ledger.</p>
-                </div>
-              ) : (
-                <form onSubmit={handleMarkSubmit} className="mt-4 space-y-4">
-                  {markError && (
-                    <div className="p-3 text-xs bg-rose-50 text-rose-700 rounded-xl border border-rose-200 flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      {markError}
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Date (YYYY-MM-DD)
-                    </label>
-                    <input
-                      type="date"
-                      value={markDate}
-                      onChange={(e) => setMarkDate(e.target.value)}
-                      required
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        In Time
-                      </label>
-                      <input
-                        type="time"
-                        value={markInTime}
-                        onChange={(e) => setMarkInTime(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Out Time
-                      </label>
-                      <input
-                        type="time"
-                        value={markOutTime}
-                        onChange={(e) => setMarkOutTime(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Note / Tasks Completed (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Balcony wash, laundry"
-                      value={markNote}
-                      onChange={(e) => setMarkNote(e.target.value)}
-                      maxLength={150}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="pt-2 flex items-center justify-end gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowMarkModal(false)}
-                      className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isSubmittingMark}
-                      className="px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors shadow-sm disabled:opacity-60"
-                    >
-                      {isSubmittingMark ? 'Saving...' : 'Record Entry'}
-                    </button>
-                  </div>
-                </form>
-              )}
+            )
+          }
+        >
+          {markSuccess ? (
+            <div className="py-8 text-center">
+              <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto mb-3" />
+              <h4 className="text-base font-bold text-slate-900">Attendance Logged</h4>
+              <p className="text-xs text-slate-500 mt-1">Entry securely saved to society ledger.</p>
             </div>
-          </div>
-        )}
+          ) : (
+            <form id="quick-mark-form" onSubmit={handleMarkSubmit} className="space-y-4">
+              {markError && (
+                <div className="p-3 text-xs bg-rose-50 text-rose-700 rounded-xl border border-rose-200 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  {markError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Date (YYYY-MM-DD)
+                </label>
+                <input
+                  type="date"
+                  value={markDate}
+                  onChange={(e) => setMarkDate(e.target.value)}
+                  required
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    In Time
+                  </label>
+                  <input
+                    type="time"
+                    value={markInTime}
+                    onChange={(e) => setMarkInTime(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Out Time
+                  </label>
+                  <input
+                    type="time"
+                    value={markOutTime}
+                    onChange={(e) => setMarkOutTime(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Note / Tasks Completed (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Balcony wash, laundry"
+                  value={markNote}
+                  onChange={(e) => setMarkNote(e.target.value)}
+                  maxLength={150}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
+              </div>
+            </form>
+          )}
+        </ModalShell>
       </div>
     </ShellLayout>
   );

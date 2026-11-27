@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, Inject } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -10,59 +10,178 @@ import {
   WorkingHoursDayDto,
 } from '@grievease/contracts';
 
+export const DEFAULT_SOCIETY_CATEGORIES = [
+  { name_en: 'Electricity', name_hi: 'बिजली और आपूर्ति', icon: 'Zap', requires_photo: false, sort: 1 },
+  { name_en: 'Water Supply', name_hi: 'पानी की आपूर्ति', icon: 'Droplets', requires_photo: false, sort: 2 },
+  { name_en: 'Plumbing and Drainage', name_hi: 'नलसाजी और जल निकासी', icon: 'Wrench', requires_photo: false, sort: 3 },
+  { name_en: 'Lift', name_hi: 'लिफ्ट और एलिवेटर', icon: 'ArrowUpDown', requires_photo: false, sort: 4 },
+  { name_en: 'Cleanliness and Garbage', name_hi: 'सफाई और कचरा प्रबंधन', icon: 'Trash2', requires_photo: true, sort: 5 },
+  { name_en: 'Security and Gate', name_hi: 'सुरक्षा और मुख्य द्वार', icon: 'Shield', requires_photo: false, sort: 6 },
+  { name_en: 'Parking', name_hi: 'पार्किंग और वाहन', icon: 'Car', requires_photo: false, sort: 7 },
+  { name_en: 'Noise and Nuisance', name_hi: 'शोर और उपद्रव', icon: 'Volume2', requires_photo: false, sort: 8 },
+  { name_en: 'Swimming Pool', name_hi: 'स्विमिंग पूल', icon: 'Droplets', requires_photo: false, sort: 9 },
+  { name_en: 'Gym', name_hi: 'जिम और फिटनेस', icon: 'Activity', requires_photo: false, sort: 10 },
+  { name_en: 'Clubhouse and Party Hall', name_hi: 'क्लबहाउस और पार्टी हॉल', icon: 'Building', requires_photo: false, sort: 11 },
+  { name_en: 'Garden and Play Area', name_hi: 'बगीचा और खेल क्षेत्र', icon: 'Sparkles', requires_photo: false, sort: 12 },
+  { name_en: 'Pest Control', name_hi: 'कीट नियंत्रण', icon: 'AlertTriangle', requires_photo: true, sort: 13 },
+  { name_en: 'Maintenance and Repairs', name_hi: 'रखरखाव और मरम्मत', icon: 'Wrench', requires_photo: true, sort: 14 },
+  { name_en: 'Billing and Charges', name_hi: 'बिलिंग और शुल्क', icon: 'FileText', requires_photo: false, sort: 15 },
+  { name_en: 'Others', name_hi: 'अन्य समस्याएं', icon: 'HelpCircle', requires_photo: false, sort: 16 },
+];
+
 @Injectable()
 export class GovernanceService {
   private readonly logger = new Logger(GovernanceService.name);
 
-  constructor(private auditService: AuditService) {}
+  constructor(@Inject(AuditService) private auditService: AuditService) {}
 
   // ==========================================
   // 1. CATEGORIES CRUD
   // ==========================================
   async getCategories(societyId: string, onlyActive: boolean = true) {
-    const res = await pool.query(
-      `SELECT * FROM category
-       WHERE society_id = $1 ${onlyActive ? 'AND active = true' : ''}
-       ORDER BY sort ASC, created_at ASC;`,
-      [societyId]
-    );
-    return res.rows;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_society', $1, true)", [societyId]);
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+
+      // Check if society has categories; if missing or less than 16, seed defaults
+      const checkRes = await client.query(
+        `SELECT COUNT(*) as count FROM category WHERE society_id = $1;`,
+        [societyId]
+      );
+      if (Number(checkRes.rows[0].count) < DEFAULT_SOCIETY_CATEGORIES.length) {
+        for (const def of DEFAULT_SOCIETY_CATEGORIES) {
+          const exists = await client.query(
+            `SELECT id FROM category WHERE society_id = $1 AND name_en = $2;`,
+            [societyId, def.name_en]
+          );
+          if (exists.rows.length === 0) {
+            await client.query(
+              `INSERT INTO category (society_id, name_en, name_hi, icon, requires_photo, sort, active)
+               VALUES ($1, $2, $3, $4, $5, $6, TRUE);`,
+              [societyId, def.name_en, def.name_hi, def.icon, def.requires_photo, def.sort]
+            );
+          }
+        }
+      }
+
+      const res = await client.query(
+        `SELECT * FROM category
+         WHERE society_id = $1 ${onlyActive ? 'AND active = true' : ''}
+         ORDER BY sort ASC, created_at ASC;`,
+        [societyId]
+      );
+      await client.query('COMMIT');
+      return res.rows.map((r) => ({
+        ...r,
+        nameEn: r.name_en,
+        nameHi: r.name_hi,
+        requiresPhoto: r.requires_photo,
+      }));
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async ensureDefaultCategoriesForSociety(societyId: string) {
+    return this.getCategories(societyId, false);
   }
 
   async saveCategory(societyId: string, dto: CategoryDto, actorId: string, actorRole: string) {
-    let result: any;
-    if (dto.id) {
-      const res = await pool.query(
-        `UPDATE category
-         SET name_en = $1, name_hi = $2, icon = $3,
-             requires_photo = $4, sort = $5, active = $6
-         WHERE id = $7 AND society_id = $8
-         RETURNING *;`,
-        [dto.nameEn, dto.nameHi, dto.icon, dto.requiresPhoto, dto.sort, dto.active, dto.id, societyId]
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_society', $1, true)", [societyId]);
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+
+      const nameEn = dto.nameEn || (dto as any).name_en;
+      const nameHi = dto.nameHi || (dto as any).name_hi;
+      const requiresPhoto = dto.requiresPhoto ?? (dto as any).requires_photo ?? false;
+      const sort = dto.sort ?? 0;
+      const active = dto.active ?? true;
+      const icon = dto.icon || 'HelpCircle';
+
+      let result: any;
+      if (dto.id) {
+        const res = await client.query(
+          `UPDATE category
+           SET name_en = $1, name_hi = $2, icon = $3,
+               requires_photo = $4, sort = $5, active = $6
+           WHERE id = $7 AND society_id = $8
+           RETURNING *;`,
+          [nameEn, nameHi, icon, requiresPhoto, sort, active, dto.id, societyId]
+        );
+        if (res.rows.length === 0) throw new NotFoundException('Category not found');
+        result = res.rows[0];
+      } else {
+        const res = await client.query(
+          `INSERT INTO category (society_id, name_en, name_hi, icon, requires_photo, sort, active)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING *;`,
+          [societyId, nameEn, nameHi, icon, requiresPhoto, sort, active]
+        );
+        result = res.rows[0];
+      }
+
+      await client.query('COMMIT');
+
+      await this.auditService.append({
+        societyId,
+        actorId,
+        actorRole,
+        action: dto.id ? 'CATEGORY_UPDATED' : 'CATEGORY_CREATED',
+        entityType: 'category',
+        entityId: result.id,
+        after: result,
+      });
+
+      return {
+        ...result,
+        nameEn: result.name_en,
+        nameHi: result.name_hi,
+        requiresPhoto: result.requires_photo,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async deleteCategory(societyId: string, id: string, actorId: string, actorRole: string) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_society', $1, true)", [societyId]);
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+
+      const res = await client.query(
+        `UPDATE category SET active = FALSE WHERE id = $1 AND society_id = $2 RETURNING *;`,
+        [id, societyId]
       );
       if (res.rows.length === 0) throw new NotFoundException('Category not found');
-      result = res.rows[0];
-    } else {
-      const res = await pool.query(
-        `INSERT INTO category (society_id, name_en, name_hi, icon, requires_photo, sort, active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING *;`,
-        [societyId, dto.nameEn, dto.nameHi, dto.icon, dto.requiresPhoto, dto.sort, dto.active]
-      );
-      result = res.rows[0];
+
+      await client.query('COMMIT');
+      await this.auditService.append({
+        societyId,
+        actorId,
+        actorRole,
+        action: 'CATEGORY_DELETED',
+        entityType: 'category',
+        entityId: id,
+      });
+      return { success: true };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
     }
-
-    await this.auditService.append({
-      societyId,
-      actorId,
-      actorRole,
-      action: dto.id ? 'CATEGORY_UPDATED' : 'CATEGORY_CREATED',
-      entityType: 'category',
-      entityId: result.id,
-      after: result,
-    });
-
-    return result;
   }
 
   // ==========================================
@@ -276,6 +395,26 @@ export class GovernanceService {
     }
 
     return res.rows[0];
+  }
+
+  async cancelResolverLeave(societyId: string, leaveId: string, actorId: string, actorRole: string) {
+    const res = await pool.query(
+      `DELETE FROM resolver_leave WHERE id = $1 AND society_id = $2 RETURNING *`,
+      [leaveId, societyId]
+    );
+    if ((res.rowCount ?? 0) === 0) {
+      throw new NotFoundException('Resolver leave not found');
+    }
+    await this.auditService.append({
+      societyId,
+      actorId,
+      actorRole,
+      action: 'RESOLVER_LEAVE_CANCELLED',
+      entityType: 'resolver_leave',
+      entityId: leaveId,
+      before: res.rows[0],
+    });
+    return { success: true };
   }
 
   // ==========================================

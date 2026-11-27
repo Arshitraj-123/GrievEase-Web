@@ -1,6 +1,8 @@
 import {
   Injectable,
   Inject,
+  Optional,
+  forwardRef,
   UnauthorizedException,
   BadRequestException,
   ForbiddenException,
@@ -25,6 +27,9 @@ import {
 } from '../../common/utils/security-crypto';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { SecurityEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildSecurityEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import { Role, isAdminRole, FirstLoginDto, ChangePasswordDto } from '@grievease/contracts';
 
 interface ChallengeItem {
@@ -40,7 +45,10 @@ export class AuthService {
 
   constructor(
     @Inject(AuditService) private auditService: AuditService,
-    @Inject(NotificationsService) private notificationsService: NotificationsService
+    @Inject(NotificationsService) private notificationsService: NotificationsService,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService,
   ) {}
 
   private getJwtSecret(): string {
@@ -76,7 +84,8 @@ export class AuthService {
     const client = await pool.connect();
 
     try {
-      await client.query("SELECT set_config('app.is_super_admin', 'true', false)");
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
       // Check IP failures
       const ipRecord = this.ipFailures.get(ip) || { count: 0, lastFailed: 0 };
@@ -248,6 +257,30 @@ export class AuthService {
             message: alertMsg,
             type: 'ALERT',
           });
+
+          if (this.outboxService) {
+            await this.outboxService.publish({
+              society_id: user.society_id,
+              type: SecurityEventTypes.SUPER_ADMIN_NEW_DEVICE,
+              module: 'SECURITY',
+              severity: 'ATTENTION',
+              actor_user_id: user.id,
+              actor_role: 'SUPER_ADMIN',
+              entity_type: 'device_session',
+              entity_id: user.id,
+              anonymous: false,
+              payload: buildSecurityEventPayload({
+                id: user.id,
+                eventType: 'SUPER_ADMIN_NEW_DEVICE',
+                summary: alertMsg,
+                actorRole: 'SUPER_ADMIN',
+                targetUserId: user.id,
+                targetUsername: user.username,
+                ipObscured: ip.replace(/\.\d+$/, '.***'),
+                deviceLabel: userAgent.substring(0, 50),
+              }),
+            }).catch(() => {});
+          }
         }
       }
 
@@ -265,7 +298,7 @@ export class AuthService {
         device: userAgent,
       });
 
-      return {
+      const loginResult = {
         success: true,
         accessToken: session.accessToken,
         refreshToken: session.refreshToken,
@@ -280,8 +313,12 @@ export class AuthService {
           societyName: user.society_name,
         },
       };
+      await client.query('COMMIT');
+      return loginResult;
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
     } finally {
-      await client.query("SELECT set_config('app.is_super_admin', 'false', false)").catch(() => {});
       client.release();
     }
   }
@@ -297,17 +334,19 @@ export class AuthService {
   async createSession(user: any, ip: string, userAgent: string) {
     const client = await pool.connect();
     try {
-      await client.query("SELECT set_config('app.is_super_admin', 'true', false)");
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
-      // Enforce max 5 concurrent sessions: Revoke oldest if >= 5
+      // Enforce max concurrent sessions: Revoke oldest if exceeded
+      const maxSessions = process.env.NODE_ENV === 'production' ? 10 : 50;
       const activeSessionsRes = await client.query(`
         SELECT id FROM device_session
         WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
         ORDER BY created_at ASC;
       `, [user.id]);
 
-      if (activeSessionsRes.rows.length >= 5) {
-        const toRevoke = activeSessionsRes.rows.slice(0, activeSessionsRes.rows.length - 4);
+      if (activeSessionsRes.rows.length >= maxSessions) {
+        const toRevoke = activeSessionsRes.rows.slice(0, activeSessionsRes.rows.length - (maxSessions - 1));
         for (const r of toRevoke) {
           await client.query(`UPDATE device_session SET revoked_at = NOW() WHERE id = $1;`, [r.id]);
         }
@@ -340,13 +379,16 @@ export class AuthService {
         { expiresIn: '15m' }
       );
 
+      await client.query('COMMIT');
       return {
         sessionId,
         accessToken,
         refreshToken: `${sessionId}.${rawRefreshToken}`,
       };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
     } finally {
-      await client.query("SELECT set_config('app.is_super_admin', 'false', false)").catch(() => {});
       client.release();
     }
   }
@@ -366,7 +408,8 @@ export class AuthService {
 
     const client = await pool.connect();
     try {
-      await client.query("SELECT set_config('app.is_super_admin', 'true', false)");
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
       const sessionRes = await client.query(`
         SELECT s.*, u.role, u.society_id, u.username
@@ -434,10 +477,14 @@ export class AuthService {
         { expiresIn: '15m' }
       );
 
+      await client.query('COMMIT');
       return {
         accessToken: newAccessToken,
         refreshToken: `${session.id}.${newRawToken}`,
       };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
     } finally {
       client.release();
     }

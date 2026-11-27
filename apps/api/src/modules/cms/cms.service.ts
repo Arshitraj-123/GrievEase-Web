@@ -3,10 +3,16 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
 import { StaffCryptoService } from '../staff/staff-crypto.service';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { SupportEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildSupportEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import {
   FaqItemDto,
   TestimonialSubmitDto,
@@ -23,6 +29,9 @@ export class CmsService {
   constructor(
     private auditService: AuditService,
     private cryptoService: StaffCryptoService,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService,
   ) {}
 
   // ─── FAQ Management ─────────────────────────────────────────────────────────
@@ -115,6 +124,20 @@ export class CmsService {
       });
 
       return res.rows[0];
+    } finally {
+      client.release();
+    }
+  }
+
+  async deleteFaq(societyId: string | null, id: string) {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
+      await client.query(
+        `DELETE FROM cms_faq WHERE id = $1 AND (society_id = $2 OR $2 IS NULL OR society_id IS NULL)`,
+        [id, societyId || null]
+      );
+      return { success: true };
     } finally {
       client.release();
     }
@@ -459,6 +482,30 @@ export class CmsService {
         [conversationId],
       );
 
+      if (this.outboxService) {
+        const convRes = await client.query('SELECT society_id, user_id, subject FROM conversation WHERE id = $1', [conversationId]);
+        if (convRes.rows.length > 0) {
+          const c = convRes.rows[0];
+          await this.outboxService.publishTransactional(client, {
+            society_id: c.society_id,
+            type: SupportEventTypes.MESSAGE_RECEIVED,
+            module: 'SUPPORT',
+            severity: 'FYI' as any,
+            actor_user_id: senderId,
+            actor_role: senderRole as any,
+            entity_type: 'conversation',
+            entity_id: conversationId,
+            anonymous: false,
+            payload: buildSupportEventPayload({
+              id: conversationId,
+              subject: c.subject || 'Support Conversation',
+              targetUserId: senderRole === 'RESIDENT' ? undefined : c.user_id,
+              senderRole,
+            }),
+          }).catch(() => {});
+        }
+      }
+
       await client.query('COMMIT');
       return mRes.rows[0];
     } catch (err) {
@@ -490,7 +537,29 @@ export class CmsService {
           dto.deviceInfo || null,
         ],
       );
-      return res.rows[0];
+      const ticket = res.rows[0];
+
+      if (this.outboxService) {
+        await this.outboxService.publish({
+          society_id: societyId,
+          type: SupportEventTypes.TICKET_CREATED,
+          module: 'SUPPORT',
+          severity: 'ACTION' as any,
+          actor_user_id: userId,
+          actor_role: 'RESIDENT',
+          entity_type: 'support_ticket',
+          entity_id: ticket.id,
+          anonymous: false,
+          payload: buildSupportEventPayload({
+            id: ticket.id,
+            subject: dto.category || 'General Support',
+            targetUserId: userId,
+            status: 'OPEN',
+          }),
+        }).catch(() => {});
+      }
+
+      return ticket;
     } finally {
       client.release();
     }

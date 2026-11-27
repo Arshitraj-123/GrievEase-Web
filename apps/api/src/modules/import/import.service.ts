@@ -1,6 +1,8 @@
 import {
   Injectable,
   Inject,
+  Optional,
+  forwardRef,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
@@ -12,6 +14,9 @@ import crypto from 'crypto';
 import { pool } from '../../database/db';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ActivityOutboxService } from '../notifications/activity-outbox.service';
+import { SecurityEventTypes } from '../notifications/domain-events/domain-event.types';
+import { buildSecurityEventPayload } from '../notifications/domain-events/activity-payload.builder';
 import {
   generateActivationCode,
   generateSecureStartingPassword,
@@ -41,7 +46,10 @@ export interface ImportPreviewResult {
 export class ImportService {
   constructor(
     @Inject(AuditService) private auditService: AuditService,
-    @Inject(NotificationsService) private notificationsService: NotificationsService
+    @Inject(NotificationsService) private notificationsService: NotificationsService,
+    @Optional()
+    @Inject(forwardRef(() => ActivityOutboxService))
+    private outboxService?: ActivityOutboxService,
   ) {}
 
   // ==========================================
@@ -509,6 +517,27 @@ export class ImportService {
         message: `Super Admin committed import batch with ${committedSlips.length} accounts.`,
         type: 'INFO',
       });
+
+      if (this.outboxService) {
+        await this.outboxService.publishTransactional(client, {
+          society_id: societyId,
+          type: SecurityEventTypes.BULK_IMPORT,
+          module: 'SECURITY',
+          severity: 'ALERT' as any,
+          actor_user_id: adminId,
+          actor_role: 'SUPER_ADMIN',
+          entity_type: 'import_batch',
+          entity_id: batchId,
+          anonymous: false,
+          payload: buildSecurityEventPayload({
+            id: batchId,
+            eventType: 'BULK_IMPORT',
+            summary: `Super Admin committed import batch with ${committedSlips.length} accounts.`,
+            actorRole: 'SUPER_ADMIN',
+            targetUserId: adminId,
+          }),
+        }).catch(() => {});
+      }
 
       await client.query('COMMIT');
 

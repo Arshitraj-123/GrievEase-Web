@@ -97,9 +97,16 @@ describe('Database Configuration Guards (database.config)', () => {
   describe('getDatabaseConfig', () => {
     it('should throw helpful error when DATABASE_URL is missing', () => {
       delete process.env.DATABASE_URL;
-      expect(() => getDatabaseConfig()).toThrow(
-        /Missing DATABASE_URL. Run `pnpm db:env`/
-      );
+      delete process.env.TEST_DATABASE_URL;
+      const prevEnv = process.env.NODE_ENV;
+      (process.env as any).NODE_ENV = 'development';
+      try {
+        expect(() => getDatabaseConfig()).toThrow(
+          /Missing DATABASE_URL. Run `pnpm db:env`/
+        );
+      } finally {
+        (process.env as any).NODE_ENV = prevEnv;
+      }
     });
 
     it('should construct valid pool and connection configuration when valid env is set', () => {
@@ -107,7 +114,7 @@ describe('Database Configuration Guards (database.config)', () => {
         'postgresql://gw_app:SafePass123%21@localhost:5432/grievease_web';
       process.env.MIGRATION_DATABASE_URL =
         'postgresql://gw_migrator:SafeMigrator123%21@localhost:5432/grievease_web';
-      process.env.NODE_ENV = 'development';
+      (process.env as any).NODE_ENV = 'development';
 
       const config = getDatabaseConfig();
       expect(config.database).toBe('grievease_web');

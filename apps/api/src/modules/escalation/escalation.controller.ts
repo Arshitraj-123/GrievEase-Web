@@ -1,4 +1,4 @@
-import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, UseGuards, Inject } from '@nestjs/common';
 import { EscalationService } from './escalation.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -8,7 +8,9 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 @Controller('escalation')
 @UseGuards(JwtGuard, RolesGuard)
 export class EscalationController {
-  constructor(private escalationService: EscalationService) {}
+  constructor(
+    @Inject(EscalationService) private escalationService: EscalationService
+  ) {}
 
   @Get('monitor')
   @Roles('SUPER_ADMIN', 'SECRETARY', 'COMMITTEE', 'CHAIRMAN', 'GOVERNING_BODY')

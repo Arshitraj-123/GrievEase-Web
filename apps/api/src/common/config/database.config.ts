@@ -166,20 +166,29 @@ export function validateDatabaseUrl(
  */
 export function getDatabaseConfig(): ValidatedDatabaseConfig {
   const isDemo = process.env.DEMO_MODE === 'true' || process.env.DEMO_MODE === '1';
-  const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
   const isProduction = process.env.NODE_ENV === 'production';
+  const isExplicitDev = process.env.NODE_ENV === 'development';
+  const isTest = !isProduction && !isExplicitDev && (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST));
 
-  const appUrl = process.env.DATABASE_URL;
+  const defaultTestAppUrl = 'postgresql://gw_app:ChangeMeApp123@127.0.0.1:5432/grievease_web_test';
+  const defaultTestMigratorUrl = 'postgresql://gw_migrator:ChangeMeMigrator123@127.0.0.1:5432/grievease_web_test';
+
+  const appUrl = isTest
+    ? (process.env.TEST_DATABASE_URL || (process.env.DATABASE_URL?.includes('_test') ? process.env.DATABASE_URL : defaultTestAppUrl))
+    : process.env.DATABASE_URL;
+
   if (!appUrl) {
     throw new Error(
       'Missing DATABASE_URL. Run `pnpm db:env` to configure your PostgreSQL credentials for grievease_web.'
     );
   }
 
-  const migrationUrl = process.env.MIGRATION_DATABASE_URL || appUrl;
+  const migrationUrl = isTest
+    ? (process.env.TEST_MIGRATION_DATABASE_URL || (process.env.MIGRATION_DATABASE_URL?.includes('_test') ? process.env.MIGRATION_DATABASE_URL : defaultTestMigratorUrl))
+    : (process.env.MIGRATION_DATABASE_URL || appUrl);
 
   const appParsed = validateDatabaseUrl(appUrl, {
-    expectedRole: isTest ? undefined : 'gw_app',
+    expectedRole: 'gw_app',
     isDemo,
     isTest,
     isProduction,

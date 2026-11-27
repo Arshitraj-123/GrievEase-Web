@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ShellLayout } from '@/components/ShellLayout';
+import { ModalShell } from '@/components/ModalShell';
 import { api } from '@/lib/api-client';
 import { fallbackStaffList } from '@/lib/fallback-community';
 import { StaffListItemDto, StaffStatus } from '@grievease/contracts';
@@ -47,13 +48,13 @@ export default function AdminStaffPage() {
       setIsLoading(true);
       try {
         const res = await api.getAdminStaffList(selectedStatus !== 'ALL' ? selectedStatus : undefined);
-        if (Array.isArray(res) && res.length > 0) {
+        if (Array.isArray(res)) {
           setStaffList(res);
         } else {
-          setStaffList(fallbackStaffList);
+          setStaffList([]);
         }
       } catch {
-        setStaffList(fallbackStaffList);
+        setStaffList([]);
       } finally {
         setIsLoading(false);
       }
@@ -337,151 +338,121 @@ export default function AdminStaffPage() {
         </div>
 
         {/* Quick Verify Modal */}
-        {selectedStaff && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900 mb-1">
-                Verify {selectedStaff.fullName}
-              </h3>
-              <p className="text-xs text-slate-500 mb-4">
-                Confirm identity against in-person documents. Verifying issues a signed QR pass.
-              </p>
-
-              <form onSubmit={handleVerifySubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Decision</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setVerifyStatus('VERIFIED')}
-                      className={`py-2 text-xs font-bold rounded-xl border ${
-                        verifyStatus === 'VERIFIED'
-                          ? 'bg-teal-600 text-white border-teal-600'
-                          : 'bg-white text-slate-700 border-slate-300'
-                      }`}
-                    >
-                      Approve & Verify
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setVerifyStatus('REJECTED')}
-                      className={`py-2 text-xs font-bold rounded-xl border ${
-                        verifyStatus === 'REJECTED'
-                          ? 'bg-rose-600 text-white border-rose-600'
-                          : 'bg-white text-slate-700 border-slate-300'
-                      }`}
-                    >
-                      Reject Profile
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Notes / Reason (Optional for approval, mandatory for rejection)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Physical Aadhaar verified at society office"
-                    value={verifyReason}
-                    onChange={(e) => setVerifyReason(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedStaff(null)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isVerifying}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl"
-                  >
-                    {isVerifying ? 'Saving...' : 'Confirm Decision'}
-                  </button>
-                </div>
-              </form>
+        <ModalShell
+          isOpen={Boolean(selectedStaff)}
+          onClose={() => setSelectedStaff(null)}
+          title={selectedStaff ? `Verify ${selectedStaff.fullName}` : 'Verify Staff'}
+          subtitle="Confirm identity against in-person documents. Verifying issues a signed QR pass."
+          icon={<UserCheck className="w-5 h-5 text-teal-600" />}
+          isSaving={isVerifying}
+          saveLabel="Confirm Decision"
+          cancelLabel="Cancel"
+          savingLabel="Saving..."
+          onSave={handleVerifySubmit}
+          maxWidth="500px"
+        >
+          <form onSubmit={handleVerifySubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Decision</label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setVerifyStatus('VERIFIED')}
+                  className={`py-2 text-xs font-bold rounded-xl border transition ${
+                    verifyStatus === 'VERIFIED'
+                      ? 'bg-teal-600 text-white border-teal-600'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  Approve & Verify
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVerifyStatus('REJECTED')}
+                  className={`py-2 text-xs font-bold rounded-xl border transition ${
+                    verifyStatus === 'REJECTED'
+                      ? 'bg-rose-600 text-white border-rose-600'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  Reject Profile
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Notes / Reason (Optional for approval, mandatory for rejection)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Physical Aadhaar verified at society office"
+                value={verifyReason}
+                onChange={(e) => setVerifyReason(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm"
+              />
+            </div>
+          </form>
+        </ModalShell>
 
         {/* Merge Records Modal */}
-        {showMergeModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900 mb-1">Merge Duplicate Staff Records</h3>
-              <p className="text-xs text-slate-500 mb-4">
-                Consolidates flat links, active pass, and attendance history into one primary record. (Audited action).
-              </p>
-
-              <form onSubmit={handleMergeSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Primary Staff ID (Will Be Kept) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="UUID or Staff ID of primary record"
-                    value={primaryId}
-                    onChange={(e) => setPrimaryId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Duplicate Staff ID (Will Be Deactivated) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="UUID or Staff ID of duplicate record"
-                    value={secondaryId}
-                    onChange={(e) => setSecondaryId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Reason for Merge *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Registered twice under alternate mobile numbers"
-                    value={mergeReason}
-                    onChange={(e) => setMergeReason(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowMergeModal(false)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isMerging}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl"
-                  >
-                    {isMerging ? 'Merging...' : 'Merge & Consolidate'}
-                  </button>
-                </div>
-              </form>
+        <ModalShell
+          isOpen={showMergeModal}
+          onClose={() => setShowMergeModal(false)}
+          title="Merge Duplicate Staff Records"
+          subtitle="Consolidates flat links, active pass, and attendance history into one primary record. (Audited action)."
+          icon={<GitMerge className="w-5 h-5 text-indigo-600" />}
+          isSaving={isMerging}
+          saveLabel="Merge & Consolidate"
+          cancelLabel="Cancel"
+          savingLabel="Merging..."
+          onSave={handleMergeSubmit}
+          maxWidth="500px"
+        >
+          <form onSubmit={handleMergeSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Primary Staff ID (Will Be Kept) *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="UUID or Staff ID of primary record"
+                value={primaryId}
+                onChange={(e) => setPrimaryId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm font-mono"
+              />
             </div>
-          </div>
-        )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Duplicate Staff ID (Will Be Deactivated) *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="UUID or Staff ID of duplicate record"
+                value={secondaryId}
+                onChange={(e) => setSecondaryId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Reason for Merge *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Registered twice under alternate mobile numbers"
+                value={mergeReason}
+                onChange={(e) => setMergeReason(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-900 dark:text-white text-sm"
+              />
+            </div>
+          </form>
+        </ModalShell>
       </div>
     </ShellLayout>
   );

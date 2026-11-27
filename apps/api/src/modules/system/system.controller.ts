@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, UseGuards, Inject } from '@nestjs/common';
 import { SystemService } from './system.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -9,7 +9,9 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'CHAIRMAN', 'SECRETARY')
 export class SystemController {
-  constructor(private systemService: SystemService) {}
+  constructor(
+    @Inject(SystemService) private systemService: SystemService
+  ) {}
 
   @Get('overview')
   async getOverview(@CurrentUser() user: any) {

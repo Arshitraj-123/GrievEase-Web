@@ -8,6 +8,7 @@ import {
   Query,
   UseGuards,
   BadRequestException,
+  Inject,
 } from '@nestjs/common';
 import { VisitorsService } from './visitors.service';
 import { VisitorPassService } from './visitor-pass.service';
@@ -25,18 +26,22 @@ import {
   CreateFrequentVisitorSchema,
 } from '@grievease/contracts';
 
-@Controller('api/visitors')
+@Controller(['visitors', 'api/visitors'])
 @UseGuards(JwtGuard, RolesGuard)
 export class VisitorsController {
   constructor(
-    private readonly visitorsService: VisitorsService,
-    private readonly passService: VisitorPassService
+    @Inject(VisitorsService) private readonly visitorsService: VisitorsService,
+    @Inject(VisitorPassService) private readonly passService: VisitorPassService
   ) {}
 
   // Resident: Create pre-approved visitor pass
   @Post('passes')
   async createPass(@CurrentUser() user: any, @Body() body: any) {
-    const validated = CreateVisitorPassSchema.parse(body);
+    const data = { ...body };
+    if (!data.flatId && user.flatId) {
+      data.flatId = user.flatId;
+    }
+    const validated = CreateVisitorPassSchema.parse(data);
     return this.visitorsService.createPass(user.societyId, user.userId, validated);
   }
 
@@ -124,7 +129,11 @@ export class VisitorsController {
 
   @Post('deliveries/expected')
   async createExpectedDelivery(@CurrentUser() user: any, @Body() body: any) {
-    const validated = CreateDeliveryExpectedSchema.parse(body);
+    const data = { ...body };
+    if (!data.flatId && user.flatId) {
+      data.flatId = user.flatId;
+    }
+    const validated = CreateDeliveryExpectedSchema.parse(data);
     return this.visitorsService.createExpectedDelivery(user.societyId, user.userId, validated);
   }
 
