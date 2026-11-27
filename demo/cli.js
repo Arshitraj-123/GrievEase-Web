@@ -35,8 +35,8 @@ if (process.env.NODE_ENV === 'production') {
 process.env.DEMO_MODE = 'true';
 
 // Demo operations must strictly target grievease_web_demo (never dev or prod database)
-process.env.DATABASE_URL = process.env.DEMO_DATABASE_URL || 'postgresql://gw_app:ChangeMeApp123@localhost:5432/grievease_web_demo';
-process.env.MIGRATION_DATABASE_URL = process.env.DEMO_MIGRATION_DATABASE_URL || 'postgresql://gw_migrator:ChangeMeMigrator123@localhost:5432/grievease_web_demo';
+process.env.DATABASE_URL = process.env.DEMO_DATABASE_URL || 'postgresql://gw_app:ChangeMeApp123@127.0.0.1:5432/grievease_web_demo';
+process.env.MIGRATION_DATABASE_URL = process.env.DEMO_MIGRATION_DATABASE_URL || 'postgresql://gw_migrator:ChangeMeMigrator123@127.0.0.1:5432/grievease_web_demo';
 
 if (!process.env.BASE_URL) {
   process.env.BASE_URL = 'http://127.0.0.1:3000';

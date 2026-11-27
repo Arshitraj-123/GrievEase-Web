@@ -6,22 +6,42 @@ import { hashPassword } from '../../apps/api/src/common/utils/password-policy';
 
 function writeLocalCredentialsFile(demoPassword = 'mock_demo_user_password_123!') {
   const credsFile = path.resolve(__dirname, '..', 'credentials.local.md');
-  const credsContent = `# GrievEase Demo Credentials (Local Only - Excluded from Pack)
+  const devPassword = process.env.DEV_POLICY_PASSWORD || 'GrievEaseDev_2026_CompliantPass!#';
+  const credsContent = `# GrievEase Local & Demo Credentials Reference
 
 > **DO NOT COMMIT OR DISTRIBUTE THIS FILE**  
-> Password for all seeded demo accounts: \`${demoPassword}\`
 
-| Role | Username | Flat | Password | Purpose |
-| :--- | :--- | :--- | :--- | :--- |
-| **Super Admin** | \`admin.super\` | None | \`${demoPassword}\` | Global setup, admin handover, statutory reveal |
-| **Chairman** | \`chairman.gvr\` | B-502 | \`${demoPassword}\` | Escalation override, checker approvals |
-| **Secretary** | \`secretary.gvr\` | A-101 | \`${demoPassword}\` | Grievance resolution, cash collection, notices |
-| **Committee** | \`committee1.gvr\` | A-201 | \`${demoPassword}\` | Level 2 escalations, waiver reviews |
-| **Governing Body** | \`governing.gvr\` | B-401 | \`${demoPassword}\` | Level 4 review, audit trail inspection |
-| **Resident 1** | \`resident.rohan\` | A-102 | \`${demoPassword}\` | File complaints, visitor passes, SOS |
-| **Resident 2** | \`resident.priya\` | B-201 | \`${demoPassword}\` | Second resident, poll voting, bookings |
-| **Guard** | \`guard.main\` | Gate Terminal | \`${demoPassword}\` | Gatehouse console, visitor QR check-in |
-| **Vendor** | \`vendor.spark\` | Contractor Portal | \`${demoPassword}\` | Task dashboard, photo proofs |
+## 1. Local Development (\`grievease_web\`) — Active for \`pnpm dev\`
+Use these credentials when signing in to **http://localhost:3000/login** against the default development server.
+
+- **Password for ALL Development Accounts**: \`${devPassword}\`
+- Configured via \`DEV_POLICY_PASSWORD\` in \`.env\`.
+
+| Role | Username / Member ID | Flat | Password |
+| :--- | :--- | :--- | :--- |
+| **Super Admin** | \`admin.super\` | None | \`${devPassword}\` |
+| **Chairman** | \`chairman.gvr\` | B-502 | \`${devPassword}\` |
+| **Secretary** | \`secretary.gvr\` | A-101 | \`${devPassword}\` |
+| **Committee** | \`committee1.gvr\` | A-201 | \`${devPassword}\` |
+| **Governing Body** | \`governing.gvr\` | B-401 | \`${devPassword}\` |
+| **Resident 1** | \`resident.rohan\` | A-102 | \`${devPassword}\` |
+| **Resident 2** | \`resident.priya\` | B-201 | \`${devPassword}\` |
+| **Guard** | \`guard.main\` | Gate | \`${devPassword}\` |
+| **Vendor** | \`vendor.spark\` | Vendor | \`${devPassword}\` |
+
+---
+
+## 2. Demo Sandbox Database (\`grievease_web_demo\`)
+Seeded only when running isolated demo commands (\`pnpm demo:seed\`).
+
+- **Password for Demo Sandbox Accounts**: \`${demoPassword}\`
+
+| Role | Username | Flat | Password |
+| :--- | :--- | :--- | :--- |
+| **Super Admin** | \`admin.super\` | None | \`${demoPassword}\` |
+| **Chairman** | \`chairman.gvr\` | B-502 | \`${demoPassword}\` |
+| **Secretary** | \`secretary.gvr\` | A-101 | \`${demoPassword}\` |
+| **Resident 1** | \`resident.rohan\` | A-102 | \`${demoPassword}\` |
 `;
   fs.writeFileSync(credsFile, credsContent, 'utf-8');
   console.log(`📄 Demo credentials reference written to: ${credsFile}`);
@@ -228,7 +248,7 @@ export async function runDemoSeed() {
     console.warn(`⚠️ Demo seed note: ${err.message}. Using existing database state.`);
     writeLocalCredentialsFile(demoPassword);
   } finally {
-    client.release();
+    if (client) client.release();
   }
 }
 
