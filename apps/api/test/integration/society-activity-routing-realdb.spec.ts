@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { Pool } from 'pg';
-import crypto from 'crypto';
+import * as crypto from 'crypto';
 import { pool, withTenantContext } from '../../src/database/db';
 import { NotificationRouter } from '../../src/modules/notifications/notification-router.service';
 import { NotificationsGateway } from '../../src/modules/notifications/notifications.gateway';
