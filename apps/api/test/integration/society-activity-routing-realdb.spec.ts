@@ -7,6 +7,7 @@ import { NotificationsGateway } from '../../src/modules/notifications/notificati
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { ActivityOutboxService } from '../../src/modules/notifications/activity-outbox.service';
+import { GrievancesService } from '../../src/modules/grievances/grievances.service';
 import {
   DomainEvent,
   GrievanceEventTypes,
@@ -86,6 +87,9 @@ describe('Real PostgreSQL Integration Tests: Society-Activity Routing Layer (Ite
       },
       emitToRole: (role: string, payload: any) => {
         emittedSocketEvents.push({ room: `role:${role}`, event: 'activity.notification', payload });
+      },
+      emitToGrievance: (grievanceId: string, event: string, payload: any) => {
+        emittedSocketEvents.push({ room: `grievance:${grievanceId}`, event, payload });
       },
     } as any;
 
@@ -881,15 +885,145 @@ describe('Real PostgreSQL Integration Tests: Society-Activity Routing Layer (Ite
   });
 
   // ───────────────────────────────────────────────────────────────────────────
-  // TEST 12: AUDIT HASH CHAIN VERIFICATION AT END OF SUITE
+  // TEST 12: ANONYMOUS SUBMISSION END-TO-END (GrievancesService -> Outbox -> Router)
   // ───────────────────────────────────────────────────────────────────────────
-  it('12. Audit hash chain integrity verification passes on society audit log', async () => {
+  it('12. Anonymous grievance submission end-to-end hides submitter identity across grievance, outbox, feed, notifications, socket, and audit', async () => {
+    const CANARY_NAME = 'CANARY_E2E_SUBMITTER_NAME';
+    const CANARY_FLAT = 'Z-999-CANARY';
+
+    // Ensure a category exists for Society A
+    let categoryId = '';
+    await withTenantContext(SOCIETY_A_ID, null, true, async (_txDb, client) => {
+      const catRes = await client.query(
+        `INSERT INTO category (society_id, name_en, name_hi, icon, requires_photo, sort, active)
+         VALUES ($1, 'Noise E2E', 'शोर', 'Volume2', false, 99, true)
+         RETURNING id;`,
+        [SOCIETY_A_ID]
+      );
+      categoryId = catRes.rows[0].id;
+    });
+
+    const outboxService = new ActivityOutboxService(router, auditService, gateway);
+    const grievancesService = new GrievancesService(
+      auditService,
+      notificationsService,
+      gateway,
+      {} as any,
+      { scheduleEscalationJobs: async () => {} } as any,
+      outboxService
+    );
+
+    const created = await grievancesService.createGrievance(
+      SOCIETY_A_ID,
+      {
+        userId: RESIDENT_USER_ID,
+        role: 'RESIDENT',
+        fullName: CANARY_NAME,
+        flatNumber: CANARY_FLAT,
+      },
+      {
+        title: 'Anonymous E2E Noise Complaint',
+        description: 'Loud music after midnight near wing A',
+        categoryId,
+        priority: 'NORMAL',
+        isAnonymous: true,
+      } as any
+    );
+
+    expect(created).toBeDefined();
+    expect(created.id).toBeDefined();
+    expect(created.trackingCode).toBeDefined();
+
+    // Wait for any in-flight setImmediate outbox tick or process pending events
+    await new Promise((r) => setTimeout(r, 150));
+    await outboxService.processPendingEvents();
+
+    await withTenantContext(SOCIETY_A_ID, null, true, async (_txDb, client) => {
+      // 0. Verify outbox row exists and was published cleanly without identity leakage
+      const outboxRes = await client.query(
+        `SELECT status, anonymous, actor_user_id, payload FROM domain_event_outbox
+         WHERE society_id = $1 AND entity_id = $2;`,
+        [SOCIETY_A_ID, created.id]
+      );
+      expect(outboxRes.rows.length).toBe(1);
+      expect(outboxRes.rows[0].status).toBe('PUBLISHED');
+      expect(outboxRes.rows[0].anonymous).toBe(true);
+      expect(outboxRes.rows[0].actor_user_id).toBeNull();
+      expect(JSON.stringify(outboxRes.rows[0].payload)).not.toContain(CANARY_NAME);
+      expect(JSON.stringify(outboxRes.rows[0].payload)).not.toContain(CANARY_FLAT);
+      // 1. Grievance row has submitter_user_id = NULL and encrypted anonymous_identity row exists
+      const gRes = await client.query(
+        `SELECT is_anonymous, submitter_user_id FROM grievance WHERE id = $1;`,
+        [created.id]
+      );
+      expect(gRes.rows[0].is_anonymous).toBe(true);
+      expect(gRes.rows[0].submitter_user_id).toBeNull();
+
+      const anonIdRes = await client.query(
+        `SELECT grievance_id FROM anonymous_identity WHERE grievance_id = $1;`,
+        [created.id]
+      );
+      expect(anonIdRes.rows.length).toBe(1);
+
+      // 2. Outbox & Feed rows contain zero identity leakage
+      const feedRes = await client.query(
+        `SELECT recipient_user_id, mode, title, message, payload FROM activity_feed_item
+         WHERE society_id = $1 AND payload::text LIKE $2;`,
+        [SOCIETY_A_ID, `%${created.publicId}%`]
+      );
+      expect(feedRes.rows.length).toBeGreaterThanOrEqual(1);
+      for (const row of feedRes.rows) {
+        const serialized = JSON.stringify(row);
+        expect(serialized).not.toContain(CANARY_NAME);
+        expect(serialized).not.toContain(CANARY_FLAT);
+        expect(serialized).not.toContain(RESIDENT_USER_ID);
+      }
+
+      // 3. In-app notifications contain zero identity leakage
+      const notifRes = await client.query(
+        `SELECT title, message FROM in_app_notification
+         WHERE society_id = $1 AND title LIKE $2;`,
+        [SOCIETY_A_ID, `%${created.publicId}%`]
+      );
+      for (const row of notifRes.rows) {
+        expect(row.title).not.toContain(CANARY_NAME);
+        expect(row.message).not.toContain(CANARY_NAME);
+        expect(row.title).not.toContain(CANARY_FLAT);
+        expect(row.message).not.toContain(CANARY_FLAT);
+      }
+
+      // 4. Audit log for GRIEVANCE_CREATED has actor_id = NULL
+      const auditRes = await client.query(
+        `SELECT actor_id, after FROM audit_log
+         WHERE society_id = $1 AND entity_id = $2 AND action = 'GRIEVANCE_CREATED';`,
+        [SOCIETY_A_ID, created.id]
+      );
+      expect(auditRes.rows.length).toBe(1);
+      expect(auditRes.rows[0].actor_id).toBeNull();
+    });
+
+    // 5. Socket payloads contain zero identity leakage
+    const matchingSockets = emittedSocketEvents.filter((ev) =>
+      JSON.stringify(ev.payload).includes(created.publicId)
+    );
+    for (const ev of matchingSockets) {
+      const s = JSON.stringify(ev.payload);
+      expect(s).not.toContain(CANARY_NAME);
+      expect(s).not.toContain(CANARY_FLAT);
+      expect(s).not.toContain(RESIDENT_USER_ID);
+    }
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // TEST 13: AUDIT HASH CHAIN VERIFICATION AT END OF SUITE
+  // ───────────────────────────────────────────────────────────────────────────
+  it('13. Audit hash chain integrity verification passes on society audit log', async () => {
     await auditService.append({
       societyId: SOCIETY_A_ID,
       actorRole: 'SYSTEM',
       action: 'SUITE_END_VERIFY',
       entityType: 'test',
-      entityId: 'test-end-12',
+      entityId: 'test-end-13',
       after: { complete: true },
     });
 

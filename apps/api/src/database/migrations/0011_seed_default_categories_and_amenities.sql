@@ -16,8 +16,8 @@ DECLARE
     "6": {"open": "06:00", "close": "22:00", "enabled": true}
   }'::jsonb;
 BEGIN
-  -- Enable admin access to bypass tenant RLS during migration
-  PERFORM set_config('app.is_super_admin', 'true', false);
+  -- Enable admin access to bypass tenant RLS during migration (transaction-scoped)
+  PERFORM set_config('app.is_super_admin', 'true', true);
 
   -- 1. Remove old unreferenced demo categories to ensure clean standard seed
   DELETE FROM category

@@ -160,7 +160,8 @@ const DEMO_AMENITIES = [
 export async function ensureDefaults() {
   const client = await pool.connect();
   try {
-    await client.query("SELECT set_config('app.is_super_admin', 'true', false)");
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.is_super_admin', 'true', true)");
 
     const socRes = await client.query('SELECT id, name FROM society');
     console.log(`Ensuring defaults across ${socRes.rows.length} societies...`);
@@ -213,7 +214,11 @@ export async function ensureDefaults() {
       }
     }
 
+    await client.query('COMMIT');
     console.log('Default categories and amenities successfully ensured.');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
   } finally {
     client.release();
   }
